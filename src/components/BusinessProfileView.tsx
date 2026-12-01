@@ -109,12 +109,13 @@ export function BusinessProfileView({ onboardingOnly = false }: { onboardingOnly
 
   if (onboardingOnly) {
     return (
-      <div className="relative min-h-screen bg-gradient-to-br from-sky-100 via-cyan-50 to-blue-100 flex items-center justify-center p-4 pt-16">
-        <div className="fixed top-3 right-3 sm:top-4 sm:right-4 z-20 pt-[env(safe-area-inset-top)] flex items-center gap-2">
+      <div className="relative min-h-screen bg-gradient-to-br from-sky-100 via-cyan-50 to-blue-100 flex flex-col p-4">
+        <div className="w-full flex items-center justify-end gap-2 pt-[env(safe-area-inset-top)] pb-3 sm:fixed sm:top-4 sm:right-4 sm:w-auto sm:p-0 z-20">
           <PWAInstallButton compact />
-          <LanguageToggle />
+          <LanguageToggle compact />
         </div>
-        <div className="animate-icy-modal max-w-lg w-full bg-white/90 backdrop-blur-sm border border-sky-200 rounded-2xl p-6 sm:p-8 space-y-5 shadow-xl shadow-sky-900/10">
+        <div className="flex-1 flex items-center justify-center">
+          <div className="animate-icy-modal max-w-lg w-full bg-white/90 backdrop-blur-sm border border-sky-200 rounded-2xl p-6 sm:p-8 space-y-5 shadow-xl shadow-sky-900/10">
           <div className="space-y-1.5">
             <div className="inline-flex items-center gap-2 text-sky-700 text-sm font-semibold">
               <Building2 className="w-5 h-5" />
@@ -219,6 +220,7 @@ export function BusinessProfileView({ onboardingOnly = false }: { onboardingOnly
               {saving ? t('Creating Business...') : t('Create Business & Start')}
             </button>
           </form>
+          </div>
         </div>
       </div>
     );

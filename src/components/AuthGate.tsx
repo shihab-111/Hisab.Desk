@@ -856,8 +856,8 @@ function AnimatedArcticSceneCanvas({ greetingText }: { greetingText: string }) {
       const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
       skyGrad.addColorStop(0, '#bae6fd');
       skyGrad.addColorStop(0.38, '#e0f2fe');
-      skyGrad.addColorStop(0.75, '#f0f9ff');
-      skyGrad.addColorStop(1, '#ffffff');
+      skyGrad.addColorStop(0.75, '#e0f2fe');
+      skyGrad.addColorStop(1, '#dbeafe');
       ctx.fillStyle = skyGrad;
       ctx.fillRect(0, 0, width, height);
 
@@ -1208,94 +1208,96 @@ export function AuthGate() {
   };
 
   return (
-    <div className="relative min-h-screen w-full overflow-hidden bg-sky-100 flex flex-col justify-center items-center p-4 sm:p-6 pt-16 pb-32 sm:pb-36">
+    <div className="relative min-h-screen w-full overflow-x-hidden overflow-y-auto bg-sky-100 flex flex-col">
       {/* Fully Animated Illustrated Arctic Scene: Sky, Clouds, Aurora, Mountains, Polar Bears, Penguin, Snow & Flying Ice */}
       <AnimatedArcticSceneCanvas greetingText={t('Hi!')} />
 
-      {/* Top Controls: EN <-> Bangla Translator & Install App Button (PC + Mobile) */}
-      <div className="fixed top-3 right-3 sm:top-4 sm:right-4 z-20 pt-[env(safe-area-inset-top)] flex items-center gap-2">
+      {/* Top Controls: EN <-> Bangla Switcher & Install App Button (non-overlapping on mobile & PC) */}
+      <div className="relative z-20 w-full flex items-center justify-end gap-2 px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-2 sm:fixed sm:top-4 sm:right-4 sm:w-auto sm:p-0">
         <PWAInstallButton compact />
-        <LanguageToggle />
+        <LanguageToggle compact />
       </div>
 
-      {/* Animated Frosted Ice Sign-In Card */}
-      <motion.div
-        initial={{ opacity: 0, y: 20, scale: 0.96 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-        className="relative z-10 max-w-sm w-full bg-white/75 backdrop-blur-xl border border-white/90 rounded-3xl p-5 sm:p-7 space-y-5 shadow-2xl shadow-sky-950/15"
-      >
-        <div className="text-center space-y-2">
-          <motion.div
-            animate={{ y: [0, -3.5, 0] }}
-            transition={{ duration: 3.6, repeat: Infinity, ease: 'easeInOut' }}
-            className="w-12 h-12 rounded-2xl bg-gradient-to-br from-sky-500 to-cyan-600 text-white flex items-center justify-center mx-auto shadow-md shadow-sky-500/25 icy-shimmer"
-          >
-            <Snowflake className="w-6 h-6 animate-snowflake-gentle" />
-          </motion.div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            {t('HisabDesk BD')}
-          </h1>
-          <p className="text-sm text-slate-700 leading-snug">
-            {t('Orders, expenses & live fund — synced online & offline.')}
-          </p>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2.5 text-xs font-semibold text-slate-800">
-          {[
-            { icon: Building2, label: t('Multi-Business'), delay: 0.08 },
-            { icon: FileSpreadsheet, label: t('Orders & CSV'), delay: 0.14 },
-            { icon: Wallet, label: t('Live Fund & Baki'), delay: 0.2 },
-            { icon: CloudOff, label: t('Offline Ready'), delay: 0.26 },
-          ].map((item) => {
-            const Icon = item.icon;
-            return (
-              <motion.div
-                key={item.label}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.35, delay: item.delay }}
-                whileHover={{ y: -2, scale: 1.02 }}
-                className="flex items-center gap-2 p-2.5 rounded-xl bg-white/80 border border-sky-200/80 shadow-sm shadow-sky-900/5"
-              >
-                <Icon className="w-4 h-4 text-sky-600 shrink-0" />
-                <span className="truncate">{item.label}</span>
-              </motion.div>
-            );
-          })}
-        </div>
-
-        {errorMsg && (
-          <motion.div
-            initial={{ opacity: 0, scale: 0.96 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="p-3 rounded-xl bg-red-50/90 border border-red-200 text-xs text-red-700 text-center"
-          >
-            {errorMsg}
-          </motion.div>
-        )}
-
-        <motion.button
-          type="button"
-          onClick={handleLogin}
-          disabled={signingIn}
-          whileHover={{ scale: 1.015 }}
-          whileTap={{ scale: 0.975 }}
-          className="icy-shimmer w-full min-h-[48px] px-5 py-3 bg-gradient-to-r from-sky-600 to-cyan-600 hover:from-sky-700 hover:to-cyan-700 disabled:opacity-60 text-white font-semibold text-sm rounded-xl shadow-md shadow-sky-600/25 transition-colors flex items-center justify-center gap-2.5 cursor-pointer"
+      {/* Main Centered Login Content (transparent light-blue icy view on mobile, frosted card on PC/tablet) */}
+      <div className="relative z-10 flex-1 flex flex-col justify-center items-center w-full px-5 pt-2 pb-36 sm:p-6 sm:pb-36">
+        <motion.div
+          initial={{ opacity: 0, y: 20, scale: 0.96 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+          className="max-w-sm w-full bg-transparent border-0 shadow-none p-1 space-y-5 sm:bg-white/75 sm:backdrop-blur-xl sm:border sm:border-white/90 sm:rounded-3xl sm:p-7 sm:shadow-2xl sm:shadow-sky-950/15"
         >
-          <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-            <path
-              fill="currentColor"
-              d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27c3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10c5.35 0 9.25-3.67 9.25-9.09c0-1.15-.15-1.81-.15-1.81Z"
-            />
-          </svg>
-          <span>{signingIn ? t('Signing in...') : t('Continue with Google')}</span>
-        </motion.button>
+          <div className="text-center space-y-2">
+            <motion.div
+              animate={{ y: [0, -3.5, 0] }}
+              transition={{ duration: 3.6, repeat: Infinity, ease: 'easeInOut' }}
+              className="w-12 h-12 rounded-2xl bg-gradient-to-br from-sky-500 to-cyan-600 text-white flex items-center justify-center mx-auto shadow-md shadow-sky-500/25 icy-shimmer"
+            >
+              <Snowflake className="w-6 h-6 animate-snowflake-gentle" />
+            </motion.div>
+            <h1 className="text-2xl font-bold text-sky-950 sm:text-slate-900 tracking-tight">
+              {t('HisabDesk BD')}
+            </h1>
+            <p className="text-sm font-medium text-sky-900/90 sm:text-slate-700 leading-snug">
+              {t('Orders, expenses & live fund — synced online & offline.')}
+            </p>
+          </div>
 
-        <p className="text-[11px] text-center text-slate-600">
-          {t('Private & encrypted under your Google account')}
-        </p>
-      </motion.div>
+          <div className="grid grid-cols-2 gap-2.5 text-xs font-semibold text-sky-950 sm:text-slate-800">
+            {[
+              { icon: Building2, label: t('Multi-Business'), delay: 0.08 },
+              { icon: FileSpreadsheet, label: t('Orders & CSV'), delay: 0.14 },
+              { icon: Wallet, label: t('Live Fund & Baki'), delay: 0.2 },
+              { icon: CloudOff, label: t('Offline Ready'), delay: 0.26 },
+            ].map((item) => {
+              const Icon = item.icon;
+              return (
+                <motion.div
+                  key={item.label}
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.35, delay: item.delay }}
+                  whileHover={{ y: -2, scale: 1.02 }}
+                  className="flex items-center gap-2 p-2.5 rounded-xl bg-sky-200/40 border border-sky-300/70 sm:bg-white/80 sm:border-sky-200/80 sm:shadow-sm sm:shadow-sky-900/5"
+                >
+                  <Icon className="w-4 h-4 text-sky-700 sm:text-sky-600 shrink-0" />
+                  <span className="truncate">{item.label}</span>
+                </motion.div>
+              );
+            })}
+          </div>
+
+          {errorMsg && (
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              className="p-3 rounded-xl bg-red-50/90 border border-red-200 text-xs text-red-700 text-center"
+            >
+              {errorMsg}
+            </motion.div>
+          )}
+
+          <motion.button
+            type="button"
+            onClick={handleLogin}
+            disabled={signingIn}
+            whileHover={{ scale: 1.015 }}
+            whileTap={{ scale: 0.975 }}
+            className="icy-shimmer w-full min-h-[48px] px-5 py-3 bg-gradient-to-r from-sky-600 to-cyan-600 hover:from-sky-700 hover:to-cyan-700 disabled:opacity-60 text-white font-semibold text-sm rounded-xl shadow-md shadow-sky-600/25 transition-colors flex items-center justify-center gap-2.5 cursor-pointer"
+          >
+            <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                fill="currentColor"
+                d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27c3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10c5.35 0 9.25-3.67 9.25-9.09c0-1.15-.15-1.81-.15-1.81Z"
+              />
+            </svg>
+            <span>{signingIn ? t('Signing in...') : t('Continue with Google')}</span>
+          </motion.button>
+
+          <p className="text-[11px] font-medium text-center text-sky-900/85 sm:text-slate-600">
+            {t('Private & encrypted under your Google account')}
+          </p>
+        </motion.div>
+      </div>
     </div>
   );
 }
