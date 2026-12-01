@@ -17,6 +17,13 @@
     -webkit-font-smoothing: antialiased;
     overscroll-behavior-y: contain;
   }
+
+  button,
+  a,
+  select,
+  input {
+    touch-action: manipulation;
+  }
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -274,16 +281,31 @@
   animation: snowflakeGentle 6s ease-in-out infinite;
 }
 
+@keyframes tabEnter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-tab-enter {
+  animation: tabEnter 0.14s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
 .animate-icy-enter {
-  animation: icyEnter 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: icyEnter 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .animate-icy-modal {
-  animation: icyModalPop 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: icyModalPop 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .animate-icy-backdrop {
-  animation: icyBackdropFade 0.2s ease-out both;
+  animation: icyBackdropFade 0.14s ease-out both;
 }
 
 .icy-card-hover {

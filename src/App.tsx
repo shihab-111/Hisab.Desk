@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AnimatePresence, motion, MotionConfig } from 'motion/react';
+import { motion, MotionConfig } from 'motion/react';
 import {
   Building2,
   CloudOff,
@@ -84,11 +84,15 @@ function WorkspaceShell() {
 
   return (
     <div className="relative min-h-screen bg-gradient-to-br from-sky-50 via-cyan-50/40 to-blue-100/60 flex flex-col md:flex-row overflow-x-clip">
-      {/* Ambient Drifting Icy Aurora Orbs across all workspace pages */}
-      <div className="fixed inset-0 pointer-events-none overflow-hidden z-0" aria-hidden="true">
-        <div className="animate-icy-orb absolute -top-20 -right-16 w-80 h-80 rounded-full bg-sky-200/35 blur-3xl" />
-        <div className="animate-icy-orb-slow absolute bottom-10 left-1/4 w-96 h-96 rounded-full bg-cyan-200/30 blur-3xl" />
-      </div>
+      {/* Lightweight Icy Aurora Backdrop (zero-blur GPU radial gradients) */}
+      <div
+        className="fixed inset-0 pointer-events-none z-0"
+        style={{
+          backgroundImage:
+            'radial-gradient(circle at 88% 8%, rgba(125, 211, 252, 0.25), transparent 38%), radial-gradient(circle at 22% 85%, rgba(103, 232, 249, 0.2), transparent 42%)',
+        }}
+        aria-hidden="true"
+      />
 
       {/* Desktop Left Sidebar */}
       <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 bg-white/90 backdrop-blur-md border-r border-sky-200 z-30">
@@ -230,65 +234,57 @@ function WorkspaceShell() {
         </div>
       </header>
 
-      {/* Main Content Area with Smooth Tab Transitions */}
-      <main className="relative z-10 flex-1 md:pl-64 pb-24 md:pb-8">
+      {/* Main Content Area with Instant, Snappy Tab Switching */}
+      <main className="relative flex-1 md:pl-64 pb-24 md:pb-8">
         <div className="max-w-7xl mx-auto p-3.5 sm:p-6">
           {!isOnline && (
-            <div className="mb-4 px-3.5 py-2 rounded-xl bg-amber-50/95 border border-amber-200 text-amber-900 text-xs font-semibold flex items-center gap-2">
+            <div className="mb-4 px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold flex items-center gap-2">
               <CloudOff className="w-4 h-4 shrink-0 text-amber-700" />
               <span>{t('Offline Mode — Saved locally, syncs when online')}</span>
             </div>
           )}
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={activeTab}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.2, ease: 'easeOut' }}
-            >
-              {activeTab === 'overview' && (
-                <OverviewDashboard
-                  onNavigate={setActiveTab}
-                  onQuickAddOrder={() => {
-                    setActiveTab('orders');
-                    setNewOrderTrigger((n) => n + 1);
-                  }}
-                  onQuickAddExpense={() => {
-                    setActiveTab('expenses');
-                    setNewExpenseTrigger((n) => n + 1);
-                  }}
-                  onQuickAddFund={() => {
-                    setActiveTab('fund');
-                    setNewFundTrigger((n) => n + 1);
-                  }}
-                />
-              )}
+          <div key={activeTab} className="animate-tab-enter">
+            {activeTab === 'overview' && (
+              <OverviewDashboard
+                onNavigate={setActiveTab}
+                onQuickAddOrder={() => {
+                  setActiveTab('orders');
+                  setNewOrderTrigger((n) => n + 1);
+                }}
+                onQuickAddExpense={() => {
+                  setActiveTab('expenses');
+                  setNewExpenseTrigger((n) => n + 1);
+                }}
+                onQuickAddFund={() => {
+                  setActiveTab('fund');
+                  setNewFundTrigger((n) => n + 1);
+                }}
+              />
+            )}
 
-              {activeTab === 'orders' && (
-                <CustomersOrdersView
-                  openNewTrigger={newOrderTrigger}
-                  onConsumeNewTrigger={() => setNewOrderTrigger(0)}
-                />
-              )}
+            {activeTab === 'orders' && (
+              <CustomersOrdersView
+                openNewTrigger={newOrderTrigger}
+                onConsumeNewTrigger={() => setNewOrderTrigger(0)}
+              />
+            )}
 
-              {activeTab === 'expenses' && (
-                <ExpensesView
-                  openNewTrigger={newExpenseTrigger}
-                  onConsumeNewTrigger={() => setNewExpenseTrigger(0)}
-                />
-              )}
+            {activeTab === 'expenses' && (
+              <ExpensesView
+                openNewTrigger={newExpenseTrigger}
+                onConsumeNewTrigger={() => setNewExpenseTrigger(0)}
+              />
+            )}
 
-              {activeTab === 'fund' && (
-                <FundView
-                  openNewTrigger={newFundTrigger}
-                  onConsumeNewTrigger={() => setNewFundTrigger(0)}
-                />
-              )}
+            {activeTab === 'fund' && (
+              <FundView
+                openNewTrigger={newFundTrigger}
+                onConsumeNewTrigger={() => setNewFundTrigger(0)}
+              />
+            )}
 
-              {activeTab === 'businesses' && <BusinessProfileView />}
-            </motion.div>
-          </AnimatePresence>
+            {activeTab === 'businesses' && <BusinessProfileView />}
+          </div>
         </div>
       </main>
 

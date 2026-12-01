@@ -1,5 +1,4 @@
 import React, { useMemo, useState } from 'react';
-import { motion } from 'motion/react';
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -313,7 +312,7 @@ export function OverviewDashboard({
           <button
             type="button"
             onClick={onQuickAddFund}
-            className="icy-btn-tap inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 bg-white/90 backdrop-blur-sm hover:bg-sky-50 border border-sky-200 text-slate-800 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="icy-btn-tap inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 bg-white hover:bg-sky-50 border border-sky-200 text-slate-800 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Wallet className="w-4 h-4" />
             {t('Add Fund')}
@@ -322,7 +321,7 @@ export function OverviewDashboard({
       </div>
 
       {/* Period Selector + CSV Export Strip */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 bg-white/90 backdrop-blur-sm border border-sky-200 rounded-xl p-3">
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 bg-white border border-sky-200 rounded-xl p-3">
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 md:pb-0">
           {(
             [
@@ -377,13 +376,10 @@ export function OverviewDashboard({
       </div>
 
       {/* Top 4 Business KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.3, delay: 0.04 }}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+        <div
           onClick={() => onNavigate('fund')}
-          className="icy-card-hover bg-white/90 backdrop-blur-sm border border-sky-200 hover:border-emerald-400 rounded-xl p-4 sm:p-5 cursor-pointer"
+          className="icy-card-hover bg-white border border-sky-200 hover:border-emerald-400 rounded-xl p-4 sm:p-5 cursor-pointer"
         >
           <p className="text-xs font-medium text-slate-500">{t('Available Cash in Fund')}</p>
           <p
@@ -396,14 +392,11 @@ export function OverviewDashboard({
           <p className="text-xs text-slate-600 mt-1.5 font-mono-num">
             {t('After sales & paid expenses')}
           </p>
-        </motion.div>
+        </div>
 
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.3, delay: 0.09 }}
+        <div
           onClick={() => onNavigate('orders')}
-          className="icy-card-hover bg-white/90 backdrop-blur-sm border border-sky-200 hover:border-sky-400 rounded-xl p-4 sm:p-5 cursor-pointer"
+          className="icy-card-hover bg-white border border-sky-200 hover:border-sky-400 rounded-xl p-4 sm:p-5 cursor-pointer"
         >
           <p className="text-xs font-medium text-slate-500">{t('Product Sales Revenue')}</p>
           <p className="text-2xl font-bold text-slate-900 font-mono-num mt-1.5">
@@ -412,14 +405,11 @@ export function OverviewDashboard({
           <p className="text-xs text-slate-600 mt-1.5 font-mono-num">
             {salesStats.periodOrderCount} {tr('orders in period', 'টি অর্ডার')} · {salesStats.uniqueCustomers} {tr('customers', 'কাস্টমার')}
           </p>
-        </motion.div>
+        </div>
 
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.3, delay: 0.14 }}
+        <div
           onClick={() => onNavigate('expenses')}
-          className="icy-card-hover bg-white/90 backdrop-blur-sm border border-sky-200 hover:border-sky-400 rounded-xl p-4 sm:p-5 cursor-pointer"
+          className="icy-card-hover bg-white border border-sky-200 hover:border-sky-400 rounded-xl p-4 sm:p-5 cursor-pointer"
         >
           <p className="text-xs font-medium text-slate-500">{t('Business Expenses')}</p>
           <p className="text-2xl font-bold text-slate-900 font-mono-num mt-1.5">
@@ -428,14 +418,11 @@ export function OverviewDashboard({
           <p className="text-xs text-slate-600 mt-1.5">
             {periodExpenses.length} {tr('transactions in period', 'টি লেনদেন')}
           </p>
-        </motion.div>
+        </div>
 
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.3, delay: 0.19 }}
+        <div
           onClick={() => onNavigate('expenses')}
-          className="icy-card-hover bg-white/90 backdrop-blur-sm border border-sky-200 hover:border-sky-400 rounded-xl p-4 sm:p-5 cursor-pointer"
+          className="icy-card-hover bg-white border border-sky-200 hover:border-sky-400 rounded-xl p-4 sm:p-5 cursor-pointer"
         >
           <p className="text-xs font-medium text-slate-500">{t('Marketing & Ads Spend')}</p>
           <p className="text-2xl font-bold text-slate-900 font-mono-num mt-1.5">
@@ -444,11 +431,11 @@ export function OverviewDashboard({
           <p className="text-xs text-slate-600 mt-1.5 font-mono-num">
             {marketingShare.toFixed(1)}% {tr('share of period expenses', 'মোট খরচের অংশ')}
           </p>
-        </motion.div>
+        </div>
       </div>
 
       {/* Business Fund, Profit & Loss Summary Card */}
-      <div className="bg-white/90 backdrop-blur-sm border border-sky-200 rounded-xl p-5 sm:p-6 space-y-5">
+      <div className="bg-white border border-sky-200 rounded-xl p-5 sm:p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <div>
             <h2 className="text-base sm:text-lg font-bold text-slate-900">
@@ -543,7 +530,7 @@ export function OverviewDashboard({
 
       {/* Cost Breakdown & Splits */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white/90 backdrop-blur-sm border border-sky-200 rounded-xl p-5 space-y-4">
+        <div className="bg-white border border-sky-200 rounded-xl p-5 space-y-4">
           <div>
             <h3 className="text-base font-bold text-slate-900">{t('Business Cost Breakdown')}</h3>
             <p className="text-xs text-slate-500 mt-0.5">
@@ -558,12 +545,10 @@ export function OverviewDashboard({
                   const pct = (b.amount / costBreakdown.totalCompare) * 100;
                   if (pct <= 0) return null;
                   return (
-                    <motion.div
+                    <div
                       key={b.label}
-                      initial={{ width: 0 }}
-                      animate={{ width: `${pct}%` }}
-                      transition={{ duration: 0.6, ease: 'easeOut' }}
-                      className={`${b.color} h-full`}
+                      style={{ width: `${pct}%` }}
+                      className={`${b.color} h-full transition-all duration-300`}
                       title={`${t(b.label)}: ${formatBDT(b.amount)} (${pct.toFixed(1)}%)`}
                     />
                   );
@@ -571,7 +556,7 @@ export function OverviewDashboard({
               </div>
 
               <div className="space-y-3 pt-1">
-                {costBreakdown.buckets.map((b, idx) => {
+                {costBreakdown.buckets.map((b) => {
                   const pct =
                     costBreakdown.totalCompare > 0
                       ? (b.amount / costBreakdown.totalCompare) * 100
@@ -585,11 +570,9 @@ export function OverviewDashboard({
                         </span>
                       </div>
                       <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
-                        <motion.div
-                          initial={{ width: 0 }}
-                          animate={{ width: `${Math.min(100, pct)}%` }}
-                          transition={{ duration: 0.65, delay: 0.08 * idx, ease: 'easeOut' }}
-                          className={`h-full ${b.color} rounded-full`}
+                        <div
+                          style={{ width: `${Math.min(100, pct)}%` }}
+                          className={`h-full ${b.color} rounded-full transition-all duration-300`}
                         />
                       </div>
                     </div>
@@ -604,7 +587,7 @@ export function OverviewDashboard({
           )}
         </div>
 
-        <div className="bg-white/90 backdrop-blur-sm border border-sky-200 rounded-xl p-5 space-y-5">
+        <div className="bg-white border border-sky-200 rounded-xl p-5 space-y-5">
           <div className="space-y-3">
             <h3 className="text-base font-bold text-slate-900">{t('Category Spend Splits')}</h3>
             {categorySplits.length > 0 ? (
@@ -650,7 +633,7 @@ export function OverviewDashboard({
       </div>
 
       {/* Live Recent Activity Feed */}
-      <div className="bg-white/90 backdrop-blur-sm border border-sky-200 rounded-xl p-5 space-y-4">
+      <div className="bg-white border border-sky-200 rounded-xl p-5 space-y-4">
         <div className="flex items-center justify-between">
           <h3 className="text-base font-bold text-slate-900">{t('Recent Activity')}</h3>
           <button
@@ -665,12 +648,9 @@ export function OverviewDashboard({
 
         {recentActivities.length > 0 ? (
           <div className="divide-y divide-sky-100">
-            {recentActivities.map((act, idx) => (
-              <motion.div
+            {recentActivities.map((act) => (
+              <div
                 key={act.id}
-                initial={{ opacity: 0, x: -8 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ duration: 0.25, delay: idx * 0.03 }}
                 className="py-3 px-2 -mx-2 rounded-lg hover:bg-sky-50/70 transition-colors flex items-center justify-between gap-3 text-sm"
               >
                 <div className="min-w-0">
@@ -688,7 +668,7 @@ export function OverviewDashboard({
                 >
                   {act.amountText}
                 </span>
-              </motion.div>
+              </div>
             ))}
           </div>
         ) : (

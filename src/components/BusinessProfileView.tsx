@@ -348,7 +348,7 @@ export function BusinessProfileView({ onboardingOnly = false }: { onboardingOnly
           return (
             <div
               key={biz.id}
-              className={`icy-card-hover animate-icy-enter bg-white/90 backdrop-blur-sm rounded-xl p-5 border transition-colors flex flex-col justify-between gap-4 ${
+              className={`bg-white rounded-xl p-5 border transition-colors flex flex-col justify-between gap-4 ${
                 isActive ? 'border-sky-600 ring-1 ring-sky-600' : 'border-sky-200'
               }`}
             >

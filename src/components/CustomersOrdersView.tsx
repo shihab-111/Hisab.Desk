@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   CheckSquare,
@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { OrderInput, useAppData } from '../contexts/FirebaseContext';
 import { useLanguage } from '../contexts/LanguageContext';
+import { ModalPortal } from './ModalPortal';
 import {
   downloadCsvFile,
   formatBDT,
@@ -56,6 +57,7 @@ export function CustomersOrdersView({
 
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('All');
   const [searchQuery, setSearchQuery] = useState('');
+  const deferredSearch = useDeferredValue(searchQuery);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
   const [showForm, setShowForm] = useState(false);
@@ -150,7 +152,7 @@ export function CustomersOrdersView({
   }, [orders, customerLifetimeMap]);
 
   const filteredOrders = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = deferredSearch.trim().toLowerCase();
     return orders.filter((o) => {
       if (statusFilter !== 'All' && o.status !== statusFilter) return false;
       if (!q) return true;
@@ -164,7 +166,7 @@ export function CustomersOrdersView({
         o.address.toLowerCase().includes(q)
       );
     });
-  }, [orders, statusFilter, searchQuery]);
+  }, [orders, statusFilter, deferredSearch]);
 
   const computedOrderTotal =
     Math.max(1, Number(form.quantity) || 1) * Math.max(0, Number(form.unitPrice) || 0) +
@@ -587,35 +589,26 @@ export function CustomersOrdersView({
       </div>
 
       {/* Top 4 Live Summary Cards (Mobile 2x2, Desktop 4x1) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div className="icy-card-hover animate-icy-enter bg-white/90 backdrop-blur-sm border border-sky-200 rounded-xl p-3.5 sm:p-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
+        <div className="bg-white border border-sky-200 rounded-xl p-3.5 sm:p-4">
           <p className="text-xs font-medium text-slate-500">{t('Saved BD Customers')}</p>
           <p className="text-xl sm:text-2xl font-bold text-slate-900 font-mono-num mt-1">
             {summary.uniqueCustomers.toLocaleString('en-US')}
           </p>
         </div>
-        <div
-          className="icy-card-hover animate-icy-enter bg-white/90 backdrop-blur-sm border border-sky-200 rounded-xl p-3.5 sm:p-4"
-          style={{ animationDelay: '50ms' }}
-        >
+        <div className="bg-white border border-sky-200 rounded-xl p-3.5 sm:p-4">
           <p className="text-xs font-medium text-slate-500">{t('Recorded Customer Orders')}</p>
           <p className="text-xl sm:text-2xl font-bold text-slate-900 font-mono-num mt-1">
             {summary.totalOrders.toLocaleString('en-US')}
           </p>
         </div>
-        <div
-          className="icy-card-hover animate-icy-enter bg-white/90 backdrop-blur-sm border border-sky-200 rounded-xl p-3.5 sm:p-4"
-          style={{ animationDelay: '100ms' }}
-        >
+        <div className="bg-white border border-sky-200 rounded-xl p-3.5 sm:p-4">
           <p className="text-xs font-medium text-slate-500">{t('Customer Paid')} (৳)</p>
           <p className="text-xl sm:text-2xl font-bold text-emerald-700 font-mono-num mt-1">
             {formatBDT(summary.totalPaid)}
           </p>
         </div>
-        <div
-          className="icy-card-hover animate-icy-enter bg-white/90 backdrop-blur-sm border border-sky-200 rounded-xl p-3.5 sm:p-4"
-          style={{ animationDelay: '150ms' }}
-        >
+        <div className="bg-white border border-sky-200 rounded-xl p-3.5 sm:p-4">
           <p className="text-xs font-medium text-slate-500">{t('Customer Due (Baki)')}</p>
           <p className="text-xl sm:text-2xl font-bold text-red-600 font-mono-num mt-1">
             {formatBDT(summary.totalDue)}
@@ -904,7 +897,7 @@ export function CustomersOrdersView({
           </div>
 
           {/* Mobile Cards */}
-          <div className="lg:hidden space-y-3">
+          <div className="lg:hidden space-y-2.5">
             {filteredOrders.map((order) => {
               const custKey =
                 normalizeBdPhone(order.phone) || order.customerName.trim().toLowerCase();
@@ -912,7 +905,7 @@ export function CustomersOrdersView({
               return (
                 <div
                   key={order.id}
-                  className="icy-card-hover animate-icy-enter bg-white/90 backdrop-blur-sm border border-sky-200 rounded-xl p-4 space-y-3"
+                  className="bg-white border border-sky-200 rounded-xl p-3.5 space-y-2.5"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-start gap-2.5 min-w-0">
@@ -1056,24 +1049,35 @@ export function CustomersOrdersView({
 
       {/* Add / Edit Customer Order Modal */}
       {showForm && (
-        <div className="animate-icy-backdrop fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="animate-icy-modal bg-white/95 backdrop-blur-md border border-sky-200 w-full sm:max-w-2xl max-h-[92dvh] rounded-t-2xl sm:rounded-2xl overflow-hidden flex flex-col">
-            <div className="px-5 py-4 border-b border-sky-200 bg-sky-50/80 flex items-center justify-between shrink-0">
-              <h2 className="text-lg font-bold text-slate-900">
-                {editingOrder
-                  ? `${tr('Edit Order', 'অর্ডার এডিট')} #${editingOrder.serialNumber}`
-                  : tr('New Customer Order', 'নতুন কাস্টমার অর্ডার')}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setShowForm(false)}
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+        <ModalPortal onClose={() => setShowForm(false)}>
+          <div
+            className="animate-icy-backdrop fixed inset-0 z-[100] bg-slate-900/55 flex items-end sm:items-center justify-center p-0 sm:p-4"
+            onClick={() => setShowForm(false)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="animate-icy-modal bg-white border border-sky-200 w-full sm:max-w-2xl max-h-[90dvh] rounded-t-3xl sm:rounded-2xl overflow-hidden flex flex-col shadow-2xl"
+            >
+              <div className="sm:hidden flex justify-center pt-2.5 pb-1 shrink-0 bg-sky-50/90">
+                <div className="w-10 h-1 rounded-full bg-sky-300" />
+              </div>
+              <div className="px-4 sm:px-5 py-3.5 border-b border-sky-200 bg-sky-50/90 flex items-center justify-between shrink-0">
+                <h2 className="text-base sm:text-lg font-bold text-slate-900">
+                  {editingOrder
+                    ? `${tr('Edit Order', 'অর্ডার এডিট')} #${editingOrder.serialNumber}`
+                    : tr('New Customer Order', 'নতুন কাস্টমার অর্ডার')}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setShowForm(false)}
+                  aria-label={t('Close')}
+                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-slate-600 hover:bg-sky-100 cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
 
-            <div className="p-4 sm:p-5 overflow-y-auto space-y-5 flex-1">
+              <div className="p-4 sm:p-5 overflow-y-auto overscroll-contain space-y-5 flex-1 min-h-0">
               {formError && (
                 <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
                   {formError}
@@ -1438,7 +1442,7 @@ export function CustomersOrdersView({
               </div>
             </div>
 
-            <div className="px-5 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] sm:pb-3.5 border-t border-sky-200 bg-sky-50/90 flex flex-wrap items-center justify-end gap-2 shrink-0">
+            <div className="px-4 sm:px-5 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom))] sm:pb-3.5 border-t border-sky-200 bg-sky-50/95 flex flex-wrap items-center justify-end gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setShowForm(false)}
@@ -1459,109 +1463,121 @@ export function CustomersOrdersView({
                   : t('Save Order')}
               </button>
             </div>
+            </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
 
       {/* Pay Due Quick Modal */}
       {payDueTarget && (
-        <div
-          className="animate-icy-backdrop fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
-          onClick={() => setPayDueTarget(null)}
-        >
+        <ModalPortal onClose={() => setPayDueTarget(null)}>
           <div
-            onClick={(e) => e.stopPropagation()}
-            className="animate-icy-modal bg-white/95 backdrop-blur-md border border-sky-200 w-full sm:max-w-sm rounded-t-2xl sm:rounded-2xl p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5 space-y-4"
+            className="animate-icy-backdrop fixed inset-0 z-[100] bg-slate-900/55 flex items-end sm:items-center justify-center p-0 sm:p-4"
+            onClick={() => setPayDueTarget(null)}
           >
-            <h3 className="text-base font-bold text-slate-900">
-              {t('Pay Due')} · #{payDueTarget.serialNumber} {payDueTarget.customerName}
-            </h3>
-            <p className="text-xs text-slate-600 font-mono-num">
-              {tr('Remaining Due:', 'অবশিষ্ট বাকি:')} {formatBDT(payDueTarget.dueAmount)}
-            </p>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                {tr('Amount Paid Now (৳)', 'এখন পরিশোধের পরিমাণ (৳)')}
-              </label>
-              <input
-                type="number"
-                min="1"
-                max={payDueTarget.dueAmount}
-                step="0.01"
-                value={payDueInput}
-                onChange={(e) => setPayDueInput(e.target.value)}
-                className="w-full min-h-[44px] px-3 py-2 border border-slate-300 rounded-lg text-base sm:text-sm font-mono-num"
-              />
-            </div>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setPayDueTarget(null)}
-                className="min-h-[44px] px-4 py-2 border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 cursor-pointer"
-              >
-                {t('Cancel')}
-              </button>
-              <button
-                type="button"
-                disabled={payingDue}
-                onClick={async () => {
-                  const amt = Number(payDueInput) || 0;
-                  if (amt > 0) {
-                    setPayingDue(true);
-                    try {
-                      await payOrderDue(payDueTarget, amt);
-                    } finally {
-                      setPayingDue(false);
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="animate-icy-modal bg-white border border-sky-200 w-full sm:max-w-sm rounded-t-3xl sm:rounded-2xl p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5 space-y-4 shadow-2xl"
+            >
+              <h3 className="text-base font-bold text-slate-900">
+                {t('Pay Due')} · #{payDueTarget.serialNumber} {payDueTarget.customerName}
+              </h3>
+              <p className="text-xs text-slate-600 font-mono-num">
+                {tr('Remaining Due:', 'অবশিষ্ট বাকি:')} {formatBDT(payDueTarget.dueAmount)}
+              </p>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {tr('Amount Paid Now (৳)', 'এখন পরিশোধের পরিমাণ (৳)')}
+                </label>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min="1"
+                  max={payDueTarget.dueAmount}
+                  step="0.01"
+                  value={payDueInput}
+                  onChange={(e) => setPayDueInput(e.target.value)}
+                  className="w-full min-h-[44px] px-3 py-2 border border-slate-300 rounded-lg text-base sm:text-sm font-mono-num"
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPayDueTarget(null)}
+                  className="min-h-[44px] px-4 py-2 border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 cursor-pointer"
+                >
+                  {t('Cancel')}
+                </button>
+                <button
+                  type="button"
+                  disabled={payingDue}
+                  onClick={async () => {
+                    const amt = Number(payDueInput) || 0;
+                    if (amt > 0) {
+                      setPayingDue(true);
+                      try {
+                        await payOrderDue(payDueTarget, amt);
+                      } finally {
+                        setPayingDue(false);
+                      }
                     }
-                  }
-                  setPayDueTarget(null);
-                }}
-                className="min-h-[44px] px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white rounded-lg text-xs font-semibold cursor-pointer"
-              >
-                {tr('Record Payment', 'পেমেন্ট সেভ করুন')}
-              </button>
+                    setPayDueTarget(null);
+                  }}
+                  className="min-h-[44px] px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white rounded-lg text-xs font-semibold cursor-pointer"
+                >
+                  {tr('Record Payment', 'পেমেন্ট সেভ করুন')}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
 
       {/* Delete Confirmation Modal */}
       {confirmDeleteOrder && (
-        <div className="animate-icy-backdrop fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4">
-          <div className="animate-icy-modal bg-white/95 backdrop-blur-md border border-sky-200 max-w-sm w-full rounded-2xl p-5 space-y-4">
-            <h3 className="text-base font-bold text-slate-900">
-              {tr(
-                `Delete Order #${confirmDeleteOrder.serialNumber}?`,
-                `অর্ডার #${confirmDeleteOrder.serialNumber} মুছে ফেলবেন?`
-              )}
-            </h3>
-            <p className="text-sm text-slate-600">
-              {tr(
-                `This will permanently remove ${confirmDeleteOrder.customerName}'s order (${formatBDT(confirmDeleteOrder.totalSpent)}).`,
-                `${confirmDeleteOrder.customerName}-এর অর্ডার (${formatBDT(confirmDeleteOrder.totalSpent)}) স্থায়ীভাবে মুছে যাবে।`
-              )}
-            </p>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setConfirmDeleteOrder(null)}
-                className="min-h-[42px] px-4 py-2 border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 cursor-pointer"
-              >
-                {t('Cancel')}
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  await deleteOrder(confirmDeleteOrder.id);
-                  setConfirmDeleteOrder(null);
-                }}
-                className="min-h-[42px] px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-semibold cursor-pointer"
-              >
-                {t('Confirm Delete')}
-              </button>
+        <ModalPortal onClose={() => setConfirmDeleteOrder(null)}>
+          <div
+            className="animate-icy-backdrop fixed inset-0 z-[100] bg-slate-900/55 flex items-center justify-center p-4"
+            onClick={() => setConfirmDeleteOrder(null)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="animate-icy-modal bg-white border border-sky-200 max-w-sm w-full rounded-2xl p-5 space-y-4 shadow-2xl"
+            >
+              <h3 className="text-base font-bold text-slate-900">
+                {tr(
+                  `Delete Order #${confirmDeleteOrder.serialNumber}?`,
+                  `অর্ডার #${confirmDeleteOrder.serialNumber} মুছে ফেলবেন?`
+                )}
+              </h3>
+              <p className="text-sm text-slate-600">
+                {tr(
+                  `This will permanently remove ${confirmDeleteOrder.customerName}'s order (${formatBDT(confirmDeleteOrder.totalSpent)}).`,
+                  `${confirmDeleteOrder.customerName}-এর অর্ডার (${formatBDT(confirmDeleteOrder.totalSpent)}) স্থায়ীভাবে মুছে যাবে।`
+                )}
+              </p>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteOrder(null)}
+                  className="min-h-[44px] px-4 py-2 border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 cursor-pointer"
+                >
+                  {t('Cancel')}
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await deleteOrder(confirmDeleteOrder.id);
+                    setConfirmDeleteOrder(null);
+                  }}
+                  className="min-h-[44px] px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-semibold cursor-pointer"
+                >
+                  {t('Confirm Delete')}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
     </div>
   );

@@ -93,6 +93,24 @@ function drawRoundedCloud(
   ctx.restore();
 }
 
+function createSnowDotSprite(): HTMLCanvasElement {
+  const off = document.createElement('canvas');
+  off.width = 24;
+  off.height = 24;
+  const octx = off.getContext('2d');
+  if (octx) {
+    const g = octx.createRadialGradient(12, 12, 0, 12, 12, 12);
+    g.addColorStop(0, 'rgba(255, 255, 255, 0.98)');
+    g.addColorStop(0.55, 'rgba(224, 242, 254, 0.78)');
+    g.addColorStop(1, 'rgba(186, 230, 253, 0)');
+    octx.fillStyle = g;
+    octx.beginPath();
+    octx.arc(12, 12, 12, 0, Math.PI * 2);
+    octx.fill();
+  }
+  return off;
+}
+
 function drawVectorSnowflake(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -100,25 +118,21 @@ function drawVectorSnowflake(
   size: number,
   rot: number,
   alpha: number,
-  isStar: boolean
+  isStar: boolean,
+  snowSprite: HTMLCanvasElement
 ) {
   ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(rot);
   ctx.globalAlpha = alpha;
 
   if (!isStar) {
-    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, size);
-    g.addColorStop(0, 'rgba(255, 255, 255, 0.98)');
-    g.addColorStop(0.55, 'rgba(224, 242, 254, 0.78)');
-    g.addColorStop(1, 'rgba(186, 230, 253, 0)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(0, 0, size, 0, Math.PI * 2);
-    ctx.fill();
+    const d = size * 2;
+    ctx.drawImage(snowSprite, x - size, y - size, d, d);
     ctx.restore();
     return;
   }
+
+  ctx.translate(x, y);
+  ctx.rotate(rot);
 
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
   ctx.lineWidth = Math.max(1.1, size * 0.13);
@@ -186,11 +200,7 @@ function drawAnimatedIceCrystal(
   }
   ctx.closePath();
 
-  const fillGrad = ctx.createLinearGradient(-r, -r, r, r);
-  fillGrad.addColorStop(0, 'rgba(255, 255, 255, 0.94)');
-  fillGrad.addColorStop(0.5, 'rgba(186, 230, 253, 0.82)');
-  fillGrad.addColorStop(1, 'rgba(56, 189, 248, 0.72)');
-  ctx.fillStyle = fillGrad;
+  ctx.fillStyle = 'rgba(186, 230, 253, 0.84)';
   ctx.fill();
 
   // Inner facet highlight
@@ -199,7 +209,7 @@ function drawAnimatedIceCrystal(
   ctx.lineTo(r * 0.35, 0);
   ctx.lineTo(0, r * 0.65);
   ctx.closePath();
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.52)';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.56)';
   ctx.fill();
 
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
@@ -668,6 +678,7 @@ function AnimatedArcticSceneCanvas({ greetingText }: { greetingText: string }) {
     if (!ctx) return;
 
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const snowSprite = createSnowDotSprite();
     let width = window.innerWidth;
     let height = window.innerHeight;
     let dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -1138,7 +1149,7 @@ function AnimatedArcticSceneCanvas({ greetingText }: { greetingText: string }) {
             s.x = Math.random() * width;
           }
         }
-        drawVectorSnowflake(ctx, s.x, s.y, s.size, s.rot, s.alpha, s.isStar);
+        drawVectorSnowflake(ctx, s.x, s.y, s.size, s.rot, s.alpha, s.isStar, snowSprite);
       }
 
       for (const shard of iceShards) {
@@ -1163,15 +1174,28 @@ function AnimatedArcticSceneCanvas({ greetingText }: { greetingText: string }) {
         );
       }
 
-      if (!reducedMotion) {
+      if (!reducedMotion && !document.hidden) {
         rafId = window.requestAnimationFrame(tick);
       }
     };
 
+    const handleVisibility = () => {
+      if (reducedMotion) return;
+      if (!document.hidden && !rafId) {
+        lastTs = performance.now();
+        rafId = window.requestAnimationFrame(tick);
+      } else if (document.hidden && rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
     rafId = window.requestAnimationFrame(tick);
 
     return () => {
       window.removeEventListener('resize', resize);
+      document.removeEventListener('visibilitychange', handleVisibility);
       if (rafId) window.cancelAnimationFrame(rafId);
     };
   }, []);

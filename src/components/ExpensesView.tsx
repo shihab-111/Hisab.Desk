@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   ChevronLeft,
@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { ExpenseInput, useAppData } from '../contexts/FirebaseContext';
 import { useLanguage } from '../contexts/LanguageContext';
+import { ModalPortal } from './ModalPortal';
 import {
   compressImageToDataUrl,
   downloadCsvFile,
@@ -66,6 +67,7 @@ export function ExpensesView({
   const [statusFilter, setStatusFilter] = useState<PaymentFilter>('All');
   const [categoryFilter, setCategoryFilter] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState('');
+  const deferredSearch = useDeferredValue(searchQuery);
 
   const [showForm, setShowForm] = useState(false);
   const [editingExpense, setEditingExpense] = useState<BusinessExpense | null>(null);
@@ -309,7 +311,7 @@ export function ExpensesView({
 
   // Period + category + search filtered list (before status filter for live counts)
   const baseFiltered = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = deferredSearch.trim().toLowerCase();
     return expenses.filter((e) => {
       if (!isDateInPeriod(e.expenseDate, period, customStart, customEnd)) return false;
       if (categoryFilter !== 'All' && e.category !== categoryFilter) return false;
@@ -323,7 +325,7 @@ export function ExpensesView({
         e.modelName.toLowerCase().includes(q)
       );
     });
-  }, [expenses, period, customStart, customEnd, categoryFilter, searchQuery]);
+  }, [expenses, period, customStart, customEnd, categoryFilter, deferredSearch]);
 
   const statusCounts = useMemo(() => {
     const counts: Record<PaymentFilter, number> = {
@@ -527,20 +529,20 @@ export function ExpensesView({
       </div>
 
       {/* Top 3 KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-        <div className="icy-card-hover animate-icy-enter bg-white/90 backdrop-blur-sm border border-sky-200 rounded-xl p-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-4">
+        <div className="bg-white border border-sky-200 rounded-xl p-3.5 sm:p-4">
           <p className="text-xs font-medium text-slate-500">{t('Total Expense')} (BDT)</p>
           <p className="text-2xl font-bold text-slate-900 font-mono-num mt-1">
             {formatBDT(statusCounts.totalExpense)}
           </p>
         </div>
-        <div className="icy-card-hover animate-icy-enter bg-white/90 backdrop-blur-sm border border-sky-200 rounded-xl p-4" style={{ animationDelay: '60ms' }}>
+        <div className="bg-white border border-sky-200 rounded-xl p-3.5 sm:p-4">
           <p className="text-xs font-medium text-slate-500">{t('Total Paid')} (BDT)</p>
           <p className="text-2xl font-bold text-emerald-700 font-mono-num mt-1">
             {formatBDT(statusCounts.totalPaid)}
           </p>
         </div>
-        <div className="icy-card-hover animate-icy-enter bg-white/90 backdrop-blur-sm border border-sky-200 rounded-xl p-4" style={{ animationDelay: '120ms' }}>
+        <div className="bg-white border border-sky-200 rounded-xl p-3.5 sm:p-4">
           <p className="text-xs font-medium text-slate-500">{t('Total Due (Baki)')}</p>
           <p className="text-2xl font-bold text-red-600 font-mono-num mt-1">
             {formatBDT(statusCounts.totalDue)}
@@ -819,7 +821,7 @@ export function ExpensesView({
           </div>
 
           {/* Mobile Cards */}
-          <div className="lg:hidden space-y-3">
+          <div className="lg:hidden space-y-2.5">
             {filteredExpenses.map((exp) => {
               const bdt =
                 exp.currency === 'USD'
@@ -828,7 +830,7 @@ export function ExpensesView({
               return (
                 <div
                   key={exp.id}
-                  className="icy-card-hover animate-icy-enter bg-white/90 backdrop-blur-sm border border-sky-200 rounded-xl p-4 space-y-3"
+                  className="bg-white border border-sky-200 rounded-xl p-3.5 space-y-2.5"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
@@ -923,32 +925,41 @@ export function ExpensesView({
 
       {/* Add / Edit Expense Modal */}
       {showForm && (
-        <div className="animate-icy-backdrop fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="animate-icy-modal bg-white/95 backdrop-blur-md border border-sky-200 w-full sm:max-w-2xl max-h-[92dvh] rounded-t-2xl sm:rounded-2xl overflow-hidden flex flex-col">
-            <div className="px-5 py-4 border-b border-sky-200 bg-sky-50/80 flex items-center justify-between shrink-0">
-              <h2 className="text-lg font-bold text-slate-900">
-                {editingExpense
-                  ? tr('Edit Business Expense', 'ব্যবসার খরচ এডিট করুন')
-                  : tr('Log Business Expense', 'ব্যবসার খরচ যোগ করুন')}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setShowForm(false)}
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-500 hover:bg-sky-100 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form
-              onSubmit={handleSaveExpense}
-              className="p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5 overflow-y-auto space-y-4 flex-1"
+        <ModalPortal onClose={() => setShowForm(false)}>
+          <div
+            className="animate-icy-backdrop fixed inset-0 z-[100] bg-slate-900/55 flex items-end sm:items-center justify-center p-0 sm:p-4"
+            onClick={() => setShowForm(false)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="animate-icy-modal bg-white border border-sky-200 w-full sm:max-w-2xl max-h-[90dvh] rounded-t-3xl sm:rounded-2xl overflow-hidden flex flex-col shadow-2xl"
             >
-              {formError && (
-                <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
-                  {formError}
-                </div>
-              )}
+              <div className="sm:hidden flex justify-center pt-2.5 pb-1 shrink-0 bg-sky-50/90">
+                <div className="w-10 h-1 rounded-full bg-sky-300" />
+              </div>
+              <div className="px-4 sm:px-5 py-3.5 border-b border-sky-200 bg-sky-50/90 flex items-center justify-between shrink-0">
+                <h2 className="text-base sm:text-lg font-bold text-slate-900">
+                  {editingExpense
+                    ? tr('Edit Business Expense', 'ব্যবসার খরচ এডিট করুন')
+                    : tr('Log Business Expense', 'ব্যবসার খরচ যোগ করুন')}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setShowForm(false)}
+                  aria-label={t('Close')}
+                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-slate-600 hover:bg-sky-100 cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <form onSubmit={handleSaveExpense} className="flex flex-col flex-1 min-h-0">
+                <div className="p-4 sm:p-5 overflow-y-auto overscroll-contain space-y-4 flex-1 min-h-0">
+                  {formError && (
+                    <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
+                      {formError}
+                    </div>
+                  )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
@@ -1288,99 +1299,122 @@ export function ExpensesView({
                 )}
               </div>
 
-              <div className="pt-3 border-t border-sky-200 flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowForm(false)}
-                  className="min-h-[44px] px-4 py-2 border border-sky-200 bg-white hover:bg-sky-50 text-slate-700 text-sm font-medium rounded-lg cursor-pointer"
-                >
-                  {t('Cancel')}
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="min-h-[44px] px-5 py-2 bg-sky-700 hover:bg-sky-800 text-white text-sm font-semibold rounded-lg cursor-pointer"
-                >
-                  {saving
-                    ? t('Saving...')
-                    : editingExpense
-                    ? t('Update Expense')
-                    : t('Save Expense')}
-                </button>
-              </div>
-            </form>
+                </div>
+
+                <div className="px-4 sm:px-5 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom))] sm:pb-3.5 border-t border-sky-200 bg-sky-50/95 flex items-center justify-end gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setShowForm(false)}
+                    className="min-h-[44px] px-4 py-2 border border-sky-200 bg-white hover:bg-sky-50 text-slate-700 text-sm font-medium rounded-lg cursor-pointer"
+                  >
+                    {t('Cancel')}
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="min-h-[44px] px-5 py-2 bg-sky-700 hover:bg-sky-800 disabled:opacity-60 text-white text-sm font-semibold rounded-lg cursor-pointer"
+                  >
+                    {saving
+                      ? t('Saving...')
+                      : editingExpense
+                      ? t('Update Expense')
+                      : t('Save Expense')}
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
 
       {/* Pay Due Quick Modal */}
       {payDueTarget && (
-        <div className="animate-icy-backdrop fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4">
-          <div className="animate-icy-modal bg-white/95 backdrop-blur-md border border-sky-200 max-w-sm w-full rounded-2xl p-5 space-y-4">
-            <h3 className="text-base font-bold text-slate-900">
-              {t('Pay Due')} · {payDueTarget.title}
-            </h3>
-            <p className="text-xs text-slate-600 font-mono-num">
-              {tr('Remaining Due:', 'অবশিষ্ট বাকি:')} {formatBDT(payDueTarget.dueAmount)}
-            </p>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                {tr('Payment Amount (BDT ৳)', 'পরিশোধের পরিমাণ (৳)')}
-              </label>
-              <input
-                type="number"
-                min="1"
-                max={payDueTarget.dueAmount}
-                step="0.01"
-                value={payDueInput}
-                onChange={(e) => setPayDueInput(e.target.value)}
-                className="w-full min-h-[44px] px-3 py-2 border border-slate-300 rounded-lg text-base sm:text-sm font-mono-num"
-              />
-            </div>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setPayDueTarget(null)}
-                className="min-h-[42px] px-4 py-2 border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 cursor-pointer"
-              >
-                {t('Cancel')}
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  const amt = Number(payDueInput) || 0;
-                  if (amt > 0) {
-                    await payExpenseDue(payDueTarget, amt);
-                  }
-                  setPayDueTarget(null);
-                }}
-                className="min-h-[42px] px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold cursor-pointer"
-              >
-                {tr('Record Payment', 'পেমেন্ট সেভ করুন')}
-              </button>
+        <ModalPortal onClose={() => setPayDueTarget(null)}>
+          <div
+            className="animate-icy-backdrop fixed inset-0 z-[100] bg-slate-900/55 flex items-end sm:items-center justify-center p-0 sm:p-4"
+            onClick={() => setPayDueTarget(null)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="animate-icy-modal bg-white border border-sky-200 w-full sm:max-w-sm rounded-t-3xl sm:rounded-2xl p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5 space-y-4 shadow-2xl"
+            >
+              <h3 className="text-base font-bold text-slate-900">
+                {t('Pay Due')} · {payDueTarget.title}
+              </h3>
+              <p className="text-xs text-slate-600 font-mono-num">
+                {tr('Remaining Due:', 'অবশিষ্ট বাকি:')} {formatBDT(payDueTarget.dueAmount)}
+              </p>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {tr('Payment Amount (BDT ৳)', 'পরিশোধের পরিমাণ (৳)')}
+                </label>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min="1"
+                  max={payDueTarget.dueAmount}
+                  step="0.01"
+                  value={payDueInput}
+                  onChange={(e) => setPayDueInput(e.target.value)}
+                  className="w-full min-h-[44px] px-3 py-2 border border-slate-300 rounded-lg text-base sm:text-sm font-mono-num"
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPayDueTarget(null)}
+                  className="min-h-[44px] px-4 py-2 border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 cursor-pointer"
+                >
+                  {t('Cancel')}
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const amt = Number(payDueInput) || 0;
+                    if (amt > 0) {
+                      await payExpenseDue(payDueTarget, amt);
+                    }
+                    setPayDueTarget(null);
+                  }}
+                  className="min-h-[44px] px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold cursor-pointer"
+                >
+                  {tr('Record Payment', 'পেমেন্ট সেভ করুন')}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
 
       {/* Manage Custom Categories Modal */}
       {showCatModal && (
-        <div className="animate-icy-backdrop fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="animate-icy-modal bg-white/95 backdrop-blur-md border border-sky-200 w-full sm:max-w-lg max-h-[90dvh] rounded-t-2xl sm:rounded-2xl overflow-hidden flex flex-col">
-            <div className="px-5 py-4 border-b border-sky-200 bg-sky-50/80 flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900">
-                {tr('Manage Expense Categories', 'খরচের ক্যাটাগরি পরিচালনা')}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowCatModal(false)}
-                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-500 hover:bg-sky-100 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+        <ModalPortal onClose={() => setShowCatModal(false)}>
+          <div
+            className="animate-icy-backdrop fixed inset-0 z-[100] bg-slate-900/55 flex items-end sm:items-center justify-center p-0 sm:p-4"
+            onClick={() => setShowCatModal(false)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="animate-icy-modal bg-white border border-sky-200 w-full sm:max-w-lg max-h-[90dvh] rounded-t-3xl sm:rounded-2xl overflow-hidden flex flex-col shadow-2xl"
+            >
+              <div className="sm:hidden flex justify-center pt-2.5 pb-1 shrink-0 bg-sky-50/90">
+                <div className="w-10 h-1 rounded-full bg-sky-300" />
+              </div>
+              <div className="px-4 sm:px-5 py-3.5 border-b border-sky-200 bg-sky-50/90 flex items-center justify-between shrink-0">
+                <h3 className="text-base font-bold text-slate-900">
+                  {tr('Manage Expense Categories', 'খরচের ক্যাটাগরি পরিচালনা')}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setShowCatModal(false)}
+                  aria-label={t('Close')}
+                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-slate-600 hover:bg-sky-100 cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
 
-            <div className="p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5 overflow-y-auto space-y-5">
+              <div className="p-4 sm:p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5 overflow-y-auto overscroll-contain space-y-5 flex-1 min-h-0">
               <form onSubmit={handleAddCategory} className="space-y-3 bg-sky-50/90 p-3.5 rounded-xl border border-sky-200">
                 <p className="text-xs font-bold text-slate-700">
                   {tr('Add Custom Category', 'নতুন ক্যাটাগরি যোগ করুন')}
@@ -1492,89 +1526,107 @@ export function ExpensesView({
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {/* Full-Screen Receipt Lightbox */}
       {lightboxImages.length > 0 && (
-        <div className="animate-icy-backdrop fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4">
-          <button
-            type="button"
+        <ModalPortal onClose={() => setLightboxImages([])}>
+          <div
+            className="animate-icy-backdrop fixed inset-0 z-[110] bg-black/92 flex items-center justify-center p-4"
             onClick={() => setLightboxImages([])}
-            className="absolute top-4 right-4 w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer"
           >
-            <X className="w-6 h-6" />
-          </button>
-
-          {lightboxImages.length > 1 && (
             <button
               type="button"
-              onClick={() =>
-                setLightboxIndex((i) => (i - 1 + lightboxImages.length) % lightboxImages.length)
-              }
-              className="absolute left-4 w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer"
+              onClick={() => setLightboxImages([])}
+              aria-label={t('Close')}
+              className="absolute top-4 right-4 w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer"
             >
-              <ChevronLeft className="w-6 h-6" />
+              <X className="w-6 h-6" />
             </button>
-          )}
 
-          <img
-            src={lightboxImages[lightboxIndex]}
-            alt={`Receipt ${lightboxIndex + 1}`}
-            className="animate-icy-modal max-h-[85vh] max-w-[90vw] object-contain rounded-lg"
-          />
+            {lightboxImages.length > 1 && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setLightboxIndex((i) => (i - 1 + lightboxImages.length) % lightboxImages.length);
+                }}
+                className="absolute left-4 w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer"
+              >
+                <ChevronLeft className="w-6 h-6" />
+              </button>
+            )}
 
-          {lightboxImages.length > 1 && (
-            <button
-              type="button"
-              onClick={() =>
-                setLightboxIndex((i) => (i + 1) % lightboxImages.length)
-              }
-              className="absolute right-4 w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer"
-            >
-              <ChevronRight className="w-6 h-6" />
-            </button>
-          )}
+            <img
+              src={lightboxImages[lightboxIndex]}
+              alt={`Receipt ${lightboxIndex + 1}`}
+              onClick={(e) => e.stopPropagation()}
+              className="animate-icy-modal max-h-[85vh] max-w-[90vw] object-contain rounded-lg"
+            />
 
-          <div className="absolute bottom-4 text-xs text-white font-mono-num">
-            {lightboxIndex + 1} / {lightboxImages.length}
+            {lightboxImages.length > 1 && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setLightboxIndex((i) => (i + 1) % lightboxImages.length);
+                }}
+                className="absolute right-4 w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer"
+              >
+                <ChevronRight className="w-6 h-6" />
+              </button>
+            )}
+
+            <div className="absolute bottom-4 text-xs text-white font-mono-num">
+              {lightboxIndex + 1} / {lightboxImages.length}
+            </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
 
       {/* Delete Confirmation */}
       {confirmDeleteExp && (
-        <div className="animate-icy-backdrop fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4">
-          <div className="animate-icy-modal bg-white/95 backdrop-blur-md border border-sky-200 max-w-sm w-full rounded-2xl p-5 space-y-4">
-            <h3 className="text-base font-bold text-slate-900">
-              {tr('Delete Expense?', 'খরচটি মুছে ফেলবেন?')}
-            </h3>
-            <p className="text-sm text-slate-600">
-              {tr(
-                `Remove "${confirmDeleteExp.title}" (${formatBDT(confirmDeleteExp.totalAmountBdt)})?`,
-                `"${confirmDeleteExp.title}" (${formatBDT(confirmDeleteExp.totalAmountBdt)}) মুছে ফেলবেন?`
-              )}
-            </p>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setConfirmDeleteExp(null)}
-                className="min-h-[42px] px-4 py-2 border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 cursor-pointer"
-              >
-                {t('Cancel')}
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  await deleteExpense(confirmDeleteExp.id);
-                  setConfirmDeleteExp(null);
-                }}
-                className="min-h-[42px] px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-semibold cursor-pointer"
-              >
-                {t('Confirm Delete')}
-              </button>
+        <ModalPortal onClose={() => setConfirmDeleteExp(null)}>
+          <div
+            className="animate-icy-backdrop fixed inset-0 z-[100] bg-slate-900/55 flex items-center justify-center p-4"
+            onClick={() => setConfirmDeleteExp(null)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="animate-icy-modal bg-white border border-sky-200 max-w-sm w-full rounded-2xl p-5 space-y-4 shadow-2xl"
+            >
+              <h3 className="text-base font-bold text-slate-900">
+                {tr('Delete Expense?', 'খরচটি মুছে ফেলবেন?')}
+              </h3>
+              <p className="text-sm text-slate-600">
+                {tr(
+                  `Remove "${confirmDeleteExp.title}" (${formatBDT(confirmDeleteExp.totalAmountBdt)})?`,
+                  `"${confirmDeleteExp.title}" (${formatBDT(confirmDeleteExp.totalAmountBdt)}) মুছে ফেলবেন?`
+                )}
+              </p>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteExp(null)}
+                  className="min-h-[44px] px-4 py-2 border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 cursor-pointer"
+                >
+                  {t('Cancel')}
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await deleteExpense(confirmDeleteExp.id);
+                    setConfirmDeleteExp(null);
+                  }}
+                  className="min-h-[44px] px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-semibold cursor-pointer"
+                >
+                  {t('Confirm Delete')}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
     </div>
   );

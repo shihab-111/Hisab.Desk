@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
 export type AppLanguage = 'en' | 'bn';
 
@@ -338,19 +338,25 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     }
   }, [lang]);
 
-  const setLang = (next: AppLanguage) => setLangState(next);
-  const toggleLang = () => setLangState((prev) => (prev === 'en' ? 'bn' : 'en'));
+  const setLang = useCallback((next: AppLanguage) => setLangState(next), []);
+  const toggleLang = useCallback(() => setLangState((prev) => (prev === 'en' ? 'bn' : 'en')), []);
 
-  const t = (enText: string): string => {
-    if (lang === 'en') return enText;
-    return EN_TO_BN[enText] || enText;
-  };
+  const t = useCallback(
+    (enText: string): string => {
+      if (lang === 'en') return enText;
+      return EN_TO_BN[enText] || enText;
+    },
+    [lang]
+  );
 
-  const tr = (enText: string, bnText: string): string => {
-    return lang === 'bn' ? bnText : enText;
-  };
+  const tr = useCallback(
+    (enText: string, bnText: string): string => {
+      return lang === 'bn' ? bnText : enText;
+    },
+    [lang]
+  );
 
-  const quickTranslate = (rawInput: string): string => {
+  const quickTranslate = useCallback((rawInput: string): string => {
     const q = rawInput.trim();
     if (!q) return '';
     const qLower = q.toLowerCase();
@@ -404,20 +410,23 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     }
 
     return '';
-  };
+  }, []);
+
+  const contextValue = useMemo(
+    () => ({
+      lang,
+      setLang,
+      toggleLang,
+      t,
+      tr,
+      quickTranslate,
+      phraseSuggestions: QUICK_PHRASE_DICT,
+    }),
+    [lang, setLang, toggleLang, t, tr, quickTranslate]
+  );
 
   return (
-    <LanguageContext.Provider
-      value={{
-        lang,
-        setLang,
-        toggleLang,
-        t,
-        tr,
-        quickTranslate,
-        phraseSuggestions: QUICK_PHRASE_DICT,
-      }}
-    >
+    <LanguageContext.Provider value={contextValue}>
       {children}
     </LanguageContext.Provider>
   );

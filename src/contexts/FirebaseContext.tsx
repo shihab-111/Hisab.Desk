@@ -4,6 +4,7 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import {
@@ -190,6 +191,11 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
   const [expenseCategories, setExpenseCategories] = useState<ExpenseCategory[]>([]);
   const [funds, setFunds] = useState<FundEntry[]>([]);
 
+  const activeBusinessIdRef = useRef(activeBusinessId);
+  activeBusinessIdRef.current = activeBusinessId;
+  const ordersRef = useRef(orders);
+  ordersRef.current = orders;
+
   const setPending = useCallback((key: string, value: boolean) => {
     setPendingFlags((prev) => (prev[key] === value ? prev : { ...prev, [key]: value }));
   }, []);
@@ -255,7 +261,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
         if (snap.exists()) {
           const data = snap.data() as UserProfile;
           setUserProfile(data);
-          if (data.activeBusinessId && !activeBusinessId) {
+          if (data.activeBusinessId && !activeBusinessIdRef.current) {
             setActiveBusinessId(data.activeBusinessId);
             localStorage.setItem('hisabdesk_active_business_id', data.activeBusinessId);
           }
@@ -264,7 +270,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       (err) => handleFirestoreError(err, OperationType.GET, path)
     );
     return () => unsub();
-  }, [user, activeBusinessId]);
+  }, [user]);
 
   useEffect(() => {
     if (!user) return;
@@ -282,12 +288,13 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
         list.sort((a, b) => a.name.localeCompare(b.name));
         setBusinesses(list);
 
+        const currentId = activeBusinessIdRef.current;
         if (list.length > 0) {
           const stored = localStorage.getItem('hisabdesk_active_business_id');
           const validStored = list.find((b) => b.id === stored);
-          const validCurrent = list.find((b) => b.id === activeBusinessId);
+          const validCurrent = list.find((b) => b.id === currentId);
           const chosen = validCurrent || validStored || list[0];
-          if (chosen && chosen.id !== activeBusinessId) {
+          if (chosen && chosen.id !== currentId) {
             setActiveBusinessId(chosen.id);
             localStorage.setItem('hisabdesk_active_business_id', chosen.id);
           }
@@ -302,7 +309,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       }
     );
     return () => unsub();
-  }, [user, activeBusinessId, setPending]);
+  }, [user, setPending]);
 
   const activeBusiness = useMemo(
     () => businesses.find((b) => b.id === activeBusinessId) || null,
@@ -518,7 +525,10 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
   const createOrder = useCallback(
     async (input: OrderInput): Promise<CustomerOrder> => {
       if (!user || !activeBusiness) throw new Error('Select a business first');
-      const maxExisting = orders.reduce((m, o) => Math.max(m, o.serialNumber || 0), 0);
+      const maxExisting = ordersRef.current.reduce(
+        (m, o) => Math.max(m, o.serialNumber || 0),
+        0
+      );
       const serialNumber = Math.max(activeBusiness.nextOrderSerial || 1, maxExisting + 1);
       const id = generateFirestoreId('ord');
       const path = `businesses/${activeBusiness.id}/orders/${id}`;
@@ -582,7 +592,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
         handleFirestoreError(error, OperationType.CREATE, path);
       }
     },
-    [user, activeBusiness, orders]
+    [user, activeBusiness]
   );
 
   const updateOrder = useCallback(
@@ -643,7 +653,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
     async (orderId: string, status: OrderStatus) => {
       if (!user || !activeBusiness) return;
       const path = `businesses/${activeBusiness.id}/orders/${orderId}`;
-      const existingOrder = orders.find((o) => o.id === orderId);
+      const existingOrder = ordersRef.current.find((o) => o.id === orderId);
       const total = existingOrder?.totalSpent || 0;
       let paidAmount = existingOrder?.paidAmount || 0;
       let dueAmount = existingOrder?.dueAmount ?? total;
@@ -673,7 +683,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
         handleFirestoreError(error, OperationType.UPDATE, path);
       }
     },
-    [user, activeBusiness, orders]
+    [user, activeBusiness]
   );
 
   const payOrderDue = useCallback(
@@ -980,43 +990,82 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
     [user, activeBusiness]
   );
 
-  const value: FirebaseContextValue = {
-    user,
-    authLoading,
-    dataLoading,
-    isOnline,
-    hasPendingSync,
-    userProfile,
-    businesses,
-    activeBusiness,
-    orders,
-    expenses,
-    expenseCategories,
-    funds,
-    signInWithGoogle,
-    signOutUser,
-    selectBusiness,
-    createBusiness,
-    updateBusiness,
-    deleteBusiness,
-    createOrder,
-    updateOrder,
-    updateOrderStatus,
-    payOrderDue,
-    markOrderPaid,
-    markOrderPathaoDispatched,
-    deleteOrder,
-    createExpense,
-    updateExpense,
-    payExpenseDue,
-    markExpensePaid,
-    deleteExpense,
-    createExpenseCategory,
-    deleteExpenseCategory,
-    createFundEntry,
-    updateFundEntry,
-    deleteFundEntry,
-  };
+  const value = useMemo<FirebaseContextValue>(
+    () => ({
+      user,
+      authLoading,
+      dataLoading,
+      isOnline,
+      hasPendingSync,
+      userProfile,
+      businesses,
+      activeBusiness,
+      orders,
+      expenses,
+      expenseCategories,
+      funds,
+      signInWithGoogle,
+      signOutUser,
+      selectBusiness,
+      createBusiness,
+      updateBusiness,
+      deleteBusiness,
+      createOrder,
+      updateOrder,
+      updateOrderStatus,
+      payOrderDue,
+      markOrderPaid,
+      markOrderPathaoDispatched,
+      deleteOrder,
+      createExpense,
+      updateExpense,
+      payExpenseDue,
+      markExpensePaid,
+      deleteExpense,
+      createExpenseCategory,
+      deleteExpenseCategory,
+      createFundEntry,
+      updateFundEntry,
+      deleteFundEntry,
+    }),
+    [
+      user,
+      authLoading,
+      dataLoading,
+      isOnline,
+      hasPendingSync,
+      userProfile,
+      businesses,
+      activeBusiness,
+      orders,
+      expenses,
+      expenseCategories,
+      funds,
+      signInWithGoogle,
+      signOutUser,
+      selectBusiness,
+      createBusiness,
+      updateBusiness,
+      deleteBusiness,
+      createOrder,
+      updateOrder,
+      updateOrderStatus,
+      payOrderDue,
+      markOrderPaid,
+      markOrderPathaoDispatched,
+      deleteOrder,
+      createExpense,
+      updateExpense,
+      payExpenseDue,
+      markExpensePaid,
+      deleteExpense,
+      createExpenseCategory,
+      deleteExpenseCategory,
+      createFundEntry,
+      updateFundEntry,
+      deleteFundEntry,
+    ]
+  );
 
   return <FirebaseContext.Provider value={value}>{children}</FirebaseContext.Provider>;
 }
