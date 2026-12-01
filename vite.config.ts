@@ -24,7 +24,7 @@ export default defineConfig(() => {
           name: 'HisabDesk BD',
           short_name: 'HisabDesk',
           description:
-            'Offline-first multi-business manager for BD customer orders, Pathao CSV, expenses, and live fund.',
+            'Offline-first multi-business manager for BD customer orders, CSV exports, expenses, and live fund.',
           theme_color: '#0369a1',
           background_color: '#f0f9ff',
           display: 'standalone',
