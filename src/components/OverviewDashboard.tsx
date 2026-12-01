@@ -117,18 +117,26 @@ export function OverviewDashboard({
       (o) => o.status !== 'Rejected / Not Received'
     );
     const periodRevenue = activePeriodOrders.reduce((s, o) => s + (o.totalSpent || 0), 0);
+    const periodPaid = activePeriodOrders.reduce((s, o) => s + (o.paidAmount || 0), 0);
+    const periodDue = activePeriodOrders.reduce((s, o) => s + (o.dueAmount || 0), 0);
 
     const allActiveOrders = orders.filter(
       (o) => o.status !== 'Rejected / Not Received'
     );
     const allTimeRevenue = allActiveOrders.reduce((s, o) => s + (o.totalSpent || 0), 0);
+    const allTimePaid = allActiveOrders.reduce((s, o) => s + (o.paidAmount || 0), 0);
+    const allTimeDue = allActiveOrders.reduce((s, o) => s + (o.dueAmount || 0), 0);
     const uniqueCustomers = new Set(
       orders.map((o) => normalizeBdPhone(o.phone)).filter(Boolean)
     ).size;
 
     return {
       periodRevenue,
+      periodPaid,
+      periodDue,
       allTimeRevenue,
+      allTimePaid,
+      allTimeDue,
       periodOrderCount: periodOrders.length,
       allOrderCount: orders.length,
       uniqueCustomers,
@@ -136,7 +144,7 @@ export function OverviewDashboard({
   }, [periodOrders, orders]);
 
   const availableFundBalance =
-    fundStats.netManual + salesStats.allTimeRevenue - allTimeExpenseStats.paid;
+    fundStats.netManual + salesStats.allTimePaid - allTimeExpenseStats.paid;
   const netProfit = salesStats.allTimeRevenue - allTimeExpenseStats.total;
   const netFundAfterAllDues =
     fundStats.netManual + salesStats.allTimeRevenue - allTimeExpenseStats.total;
@@ -346,14 +354,14 @@ export function OverviewDashboard({
               type="date"
               value={customStart}
               onChange={(e) => setCustomStart(e.target.value)}
-              className="min-h-[38px] px-2.5 py-1 border border-slate-300 rounded-lg text-base sm:text-xs font-mono-num"
+              className="flex-1 min-w-[130px] min-h-[38px] px-2.5 py-1 border border-slate-300 rounded-lg text-base sm:text-xs font-mono-num"
             />
             <span className="text-xs text-slate-500">{t('to')}</span>
             <input
               type="date"
               value={customEnd}
               onChange={(e) => setCustomEnd(e.target.value)}
-              className="min-h-[38px] px-2.5 py-1 border border-slate-300 rounded-lg text-base sm:text-xs font-mono-num"
+              className="flex-1 min-w-[130px] min-h-[38px] px-2.5 py-1 border border-slate-300 rounded-lg text-base sm:text-xs font-mono-num"
             />
           </div>
         )}
@@ -486,8 +494,8 @@ export function OverviewDashboard({
             <p className="text-xl font-bold text-emerald-700 font-mono-num">
               {formatBDT(salesStats.allTimeRevenue)}
             </p>
-            <p className="text-xs text-slate-600">
-              {salesStats.uniqueCustomers} {tr('BD customers', 'কাস্টমার')} · {salesStats.allOrderCount} {tr('orders', 'অর্ডার')}
+            <p className="text-xs text-slate-600 font-mono-num">
+              {t('Paid')}: {formatBDT(salesStats.allTimePaid)} · {t('Due')}: {formatBDT(salesStats.allTimeDue)}
             </p>
           </div>
 

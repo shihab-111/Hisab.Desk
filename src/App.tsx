@@ -273,10 +273,18 @@ function WorkspaceShell() {
               )}
 
               {activeTab === 'expenses' && (
-                <ExpensesView openNewTrigger={newExpenseTrigger} />
+                <ExpensesView
+                  openNewTrigger={newExpenseTrigger}
+                  onConsumeNewTrigger={() => setNewExpenseTrigger(0)}
+                />
               )}
 
-              {activeTab === 'fund' && <FundView openNewTrigger={newFundTrigger} />}
+              {activeTab === 'fund' && (
+                <FundView
+                  openNewTrigger={newFundTrigger}
+                  onConsumeNewTrigger={() => setNewFundTrigger(0)}
+                />
+              )}
 
               {activeTab === 'businesses' && <BusinessProfileView />}
             </motion.div>

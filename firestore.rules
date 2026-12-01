@@ -85,7 +85,7 @@ service cloud.firestore {
           'phone', 'numberOption', 'district', 'zone', 'area', 'address',
           'productId', 'productName', 'productSize', 'itemType', 'weight',
           'storeName', 'merchantOrderId', 'quantity', 'unitPrice',
-          'deliveryCharge', 'totalSpent', 'status', 'pathaoDispatched',
+          'deliveryCharge', 'totalSpent', 'paidAmount', 'dueAmount', 'status', 'pathaoDispatched',
           'notes', 'createdAt', 'updatedAt'
         ])
         && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
@@ -110,7 +110,9 @@ service cloud.firestore {
         && data.unitPrice is number && data.unitPrice >= 0 && data.unitPrice <= 100000000
         && data.deliveryCharge is number && data.deliveryCharge >= 0 && data.deliveryCharge <= 1000000
         && data.totalSpent is number && data.totalSpent >= 0 && data.totalSpent <= 1000000000
-        && data.status in ['Pending', 'Order Received', 'Rejected / Not Received', 'Not Received Call']
+        && (!('paidAmount' in data) || (data.paidAmount is number && data.paidAmount >= 0 && data.paidAmount <= 1000000000))
+        && (!('dueAmount' in data) || (data.dueAmount is number && data.dueAmount >= 0 && data.dueAmount <= 1000000000))
+        && data.status in ['Pending', 'Paid', 'Order Received', 'Rejected / Not Received', 'Not Received Call']
         && data.pathaoDispatched is bool
         && data.notes is string && data.notes.size() <= 500
         && data.createdAt is timestamp
@@ -267,12 +269,14 @@ service cloud.firestore {
           && isBusinessOwner(businessId)
           && (
             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paidAmount', 'dueAmount', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['paidAmount', 'dueAmount', 'updatedAt'])
             || incoming().diff(existing()).affectedKeys().hasOnly(['pathaoDispatched', 'updatedAt'])
             || incoming().diff(existing()).affectedKeys().hasOnly([
               'orderDate', 'customerName', 'phone', 'numberOption', 'district', 'zone',
               'area', 'address', 'productId', 'productName', 'productSize', 'itemType',
               'weight', 'storeName', 'merchantOrderId', 'quantity', 'unitPrice',
-              'deliveryCharge', 'totalSpent', 'status', 'pathaoDispatched', 'notes', 'updatedAt'
+              'deliveryCharge', 'totalSpent', 'paidAmount', 'dueAmount', 'status', 'pathaoDispatched', 'notes', 'updatedAt'
             ])
           );
         allow delete: if isValidId(businessId) && isValidId(orderId) && isVerifiedUser() && isBusinessOwner(businessId) && isOwner(existing().ownerId);

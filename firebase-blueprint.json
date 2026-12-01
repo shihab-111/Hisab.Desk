@@ -189,9 +189,15 @@
         "totalSpent": {
           "type": "number"
         },
+        "paidAmount": {
+          "type": "number"
+        },
+        "dueAmount": {
+          "type": "number"
+        },
         "status": {
           "type": "string",
-          "enum": ["Pending", "Order Received", "Rejected / Not Received", "Not Received Call"]
+          "enum": ["Pending", "Paid", "Order Received", "Rejected / Not Received", "Not Received Call"]
         },
         "pathaoDispatched": {
           "type": "boolean"

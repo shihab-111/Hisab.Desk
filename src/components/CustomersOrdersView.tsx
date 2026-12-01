@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  CheckCircle2,
   CheckSquare,
   Download,
   Edit3,
@@ -8,6 +9,7 @@ import {
   Search,
   Square,
   Trash2,
+  Wallet,
   X,
 } from 'lucide-react';
 import { OrderInput, useAppData } from '../contexts/FirebaseContext';
@@ -34,6 +36,7 @@ interface CustomersOrdersViewProps {
 }
 
 type StatusFilter = 'All' | OrderStatus;
+type OrderPayMode = 'full_paid' | 'partial' | 'full_due';
 
 export function CustomersOrdersView({
   openNewTrigger = 0,
@@ -45,6 +48,8 @@ export function CustomersOrdersView({
     createOrder,
     updateOrder,
     updateOrderStatus,
+    payOrderDue,
+    markOrderPaid,
     deleteOrder,
   } = useAppData();
   const { t, tr } = useLanguage();
@@ -57,6 +62,11 @@ export function CustomersOrdersView({
   const [editingOrder, setEditingOrder] = useState<CustomerOrder | null>(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
+
+  // Pay Due mini modal
+  const [payDueTarget, setPayDueTarget] = useState<CustomerOrder | null>(null);
+  const [payDueInput, setPayDueInput] = useState('');
+  const [payingDue, setPayingDue] = useState(false);
 
   const [confirmDeleteOrder, setConfirmDeleteOrder] = useState<CustomerOrder | null>(null);
 
@@ -80,17 +90,21 @@ export function CustomersOrdersView({
     unitPrice: 0,
     deliveryCharge: 70,
     totalSpent: 70,
+    paidAmount: 0,
+    dueAmount: 70,
     status: 'Pending',
     pathaoDispatched: false,
     notes: '',
   });
 
   const [form, setForm] = useState<OrderInput>(buildEmptyForm);
+  const [payMode, setPayMode] = useState<OrderPayMode>('full_due');
 
   useEffect(() => {
     if (openNewTrigger > 0) {
       setEditingOrder(null);
       setForm(buildEmptyForm());
+      setPayMode('full_due');
       setFormError('');
       setShowForm(true);
       onConsumeNewTrigger?.();
@@ -114,10 +128,11 @@ export function CustomersOrdersView({
   const summary = useMemo(() => {
     const uniqueCustomers = customerLifetimeMap.size;
     const totalOrders = orders.length;
-    const lifetimeValue = orders.reduce((s, o) => s + (o.totalSpent || 0), 0);
+    let totalPaid = 0;
+    let totalDue = 0;
     const counts: Record<StatusFilter, number> = {
       All: orders.length,
-      'Order Received': 0,
+      Paid: 0,
       Pending: 0,
       'Not Received Call': 0,
       'Rejected / Not Received': 0,
@@ -126,8 +141,12 @@ export function CustomersOrdersView({
       if (counts[o.status] !== undefined) {
         counts[o.status] += 1;
       }
+      if (o.status !== 'Rejected / Not Received') {
+        totalPaid += o.paidAmount || 0;
+        totalDue += o.dueAmount || 0;
+      }
     }
-    return { uniqueCustomers, totalOrders, lifetimeValue, counts };
+    return { uniqueCustomers, totalOrders, totalPaid, totalDue, counts };
   }, [orders, customerLifetimeMap]);
 
   const filteredOrders = useMemo(() => {
@@ -151,15 +170,187 @@ export function CustomersOrdersView({
     Math.max(1, Number(form.quantity) || 1) * Math.max(0, Number(form.unitPrice) || 0) +
     Math.max(0, Number(form.deliveryCharge) || 0);
 
+  const syncPricingAndPayment = (
+    nextQty: number,
+    nextUnitPrice: number,
+    nextDelivery: number
+  ) => {
+    const total =
+      Math.max(1, nextQty) * Math.max(0, nextUnitPrice) + Math.max(0, nextDelivery);
+    setForm((prev) => {
+      let paid = prev.paidAmount;
+      let due = prev.dueAmount;
+      if (payMode === 'full_paid' || prev.status === 'Paid') {
+        paid = total;
+        due = 0;
+      } else if (prev.status === 'Rejected / Not Received') {
+        paid = 0;
+        due = 0;
+      } else if (payMode === 'full_due') {
+        paid = 0;
+        due = total;
+      } else {
+        paid = Math.min(total, Math.max(0, prev.paidAmount));
+        due = Math.max(0, Math.round((total - paid) * 100) / 100);
+      }
+      return {
+        ...prev,
+        quantity: nextQty,
+        unitPrice: nextUnitPrice,
+        deliveryCharge: nextDelivery,
+        totalSpent: total,
+        paidAmount: Math.round(paid * 100) / 100,
+        dueAmount: Math.round(due * 100) / 100,
+      };
+    });
+  };
+
+  const handlePayModeChange = (mode: OrderPayMode) => {
+    setPayMode(mode);
+    const total = computedOrderTotal;
+    if (mode === 'full_paid') {
+      setForm((prev) => ({
+        ...prev,
+        paidAmount: total,
+        dueAmount: 0,
+        status: prev.status === 'Rejected / Not Received' ? 'Paid' : 'Paid',
+      }));
+    } else if (mode === 'full_due') {
+      setForm((prev) => ({
+        ...prev,
+        paidAmount: 0,
+        dueAmount: total,
+        status: prev.status === 'Paid' ? 'Pending' : prev.status,
+      }));
+    } else {
+      const existingPartial =
+        form.paidAmount > 0 && form.paidAmount < total
+          ? form.paidAmount
+          : Math.round((total / 2) * 100) / 100;
+      setForm((prev) => ({
+        ...prev,
+        paidAmount: existingPartial,
+        dueAmount: Math.max(0, Math.round((total - existingPartial) * 100) / 100),
+        status: prev.status === 'Paid' ? 'Pending' : prev.status,
+      }));
+    }
+  };
+
+  const handlePaidInputChange = (val: string) => {
+    const total = computedOrderTotal;
+    const paid = Math.max(0, Math.min(total, Number(val) || 0));
+    const due = Math.max(0, Math.round((total - paid) * 100) / 100);
+    if (due <= 0.01 && total > 0) {
+      setPayMode('full_paid');
+      setForm((prev) => ({
+        ...prev,
+        paidAmount: total,
+        dueAmount: 0,
+        status: 'Paid',
+      }));
+    } else if (paid <= 0) {
+      setPayMode('full_due');
+      setForm((prev) => ({
+        ...prev,
+        paidAmount: 0,
+        dueAmount: total,
+        status: prev.status === 'Paid' ? 'Pending' : prev.status,
+      }));
+    } else {
+      setPayMode('partial');
+      setForm((prev) => ({
+        ...prev,
+        paidAmount: paid,
+        dueAmount: due,
+        status: prev.status === 'Paid' ? 'Pending' : prev.status,
+      }));
+    }
+  };
+
+  const handleDueInputChange = (val: string) => {
+    const total = computedOrderTotal;
+    const due = Math.max(0, Math.min(total, Number(val) || 0));
+    const paid = Math.max(0, Math.round((total - due) * 100) / 100);
+    if (due <= 0.01 && total > 0) {
+      setPayMode('full_paid');
+      setForm((prev) => ({
+        ...prev,
+        paidAmount: total,
+        dueAmount: 0,
+        status: 'Paid',
+      }));
+    } else if (paid <= 0) {
+      setPayMode('full_due');
+      setForm((prev) => ({
+        ...prev,
+        paidAmount: 0,
+        dueAmount: total,
+        status: prev.status === 'Paid' ? 'Pending' : prev.status,
+      }));
+    } else {
+      setPayMode('partial');
+      setForm((prev) => ({
+        ...prev,
+        paidAmount: paid,
+        dueAmount: due,
+        status: prev.status === 'Paid' ? 'Pending' : prev.status,
+      }));
+    }
+  };
+
+  const handleFormStatusChange = (nextStatus: OrderStatus) => {
+    const total = computedOrderTotal;
+    if (nextStatus === 'Paid') {
+      setPayMode('full_paid');
+      setForm((prev) => ({
+        ...prev,
+        status: nextStatus,
+        paidAmount: total,
+        dueAmount: 0,
+      }));
+    } else if (nextStatus === 'Rejected / Not Received') {
+      setPayMode('full_due');
+      setForm((prev) => ({
+        ...prev,
+        status: nextStatus,
+        paidAmount: 0,
+        dueAmount: 0,
+      }));
+    } else {
+      setForm((prev) => {
+        const nextPaid = prev.status === 'Paid' ? 0 : Math.min(total, prev.paidAmount);
+        const nextDue = Math.max(0, Math.round((total - nextPaid) * 100) / 100);
+        setPayMode(nextPaid > 0 ? 'partial' : 'full_due');
+        return {
+          ...prev,
+          status: nextStatus,
+          paidAmount: nextPaid,
+          dueAmount: nextDue,
+        };
+      });
+    }
+  };
+
   const openNewModal = () => {
     setEditingOrder(null);
     setForm(buildEmptyForm());
+    setPayMode('full_due');
     setFormError('');
     setShowForm(true);
   };
 
   const openEditModal = (order: CustomerOrder) => {
     setEditingOrder(order);
+    const total = order.totalSpent || 0;
+    const paid = Math.min(total, Math.max(0, order.paidAmount || 0));
+    const due = Math.max(0, Math.round((total - paid) * 100) / 100);
+    setPayMode(
+      order.status === 'Paid' || (due <= 0.01 && total > 0)
+        ? 'full_paid'
+        : paid > 0
+          ? 'partial'
+          : 'full_due'
+    );
     setForm({
       orderDate: order.orderDate,
       customerName: order.customerName,
@@ -179,7 +370,9 @@ export function CustomersOrdersView({
       quantity: order.quantity,
       unitPrice: order.unitPrice,
       deliveryCharge: order.deliveryCharge,
-      totalSpent: order.totalSpent,
+      totalSpent: total,
+      paidAmount: paid,
+      dueAmount: due,
       status: order.status,
       pathaoDispatched: order.pathaoDispatched,
       notes: order.notes,
@@ -190,6 +383,7 @@ export function CustomersOrdersView({
 
   const openRepeatModal = (order: CustomerOrder) => {
     setEditingOrder(null);
+    setPayMode('full_due');
     setForm({
       orderDate: getDhakaDateString(),
       customerName: order.customerName,
@@ -210,6 +404,8 @@ export function CustomersOrdersView({
       unitPrice: order.unitPrice,
       deliveryCharge: order.deliveryCharge,
       totalSpent: order.totalSpent,
+      paidAmount: 0,
+      dueAmount: order.totalSpent,
       status: 'Pending',
       pathaoDispatched: false,
       notes: '',
@@ -240,10 +436,24 @@ export function CustomersOrdersView({
     setFormError('');
     try {
       const normalizedPhone = normalizeBdPhone(form.phone);
+      const total = computedOrderTotal;
+      const paid =
+        form.status === 'Paid'
+          ? total
+          : form.status === 'Rejected / Not Received'
+            ? 0
+            : Math.min(total, Math.max(0, Number(form.paidAmount) || 0));
+      const due =
+        form.status === 'Rejected / Not Received'
+          ? 0
+          : Math.max(0, Math.round((total - paid) * 100) / 100);
+
       const payload: OrderInput = {
         ...form,
         phone: normalizedPhone,
-        totalSpent: computedOrderTotal,
+        totalSpent: total,
+        paidAmount: Math.round(paid * 100) / 100,
+        dueAmount: due,
         pathaoDispatched: false,
       };
 
@@ -343,7 +553,7 @@ export function CustomersOrdersView({
 
   const getStatusColor = (status: OrderStatus) => {
     switch (status) {
-      case 'Order Received':
+      case 'Paid':
         return 'text-emerald-700 bg-emerald-50 border-emerald-200';
       case 'Rejected / Not Received':
         return 'text-red-700 bg-red-50 border-red-200';
@@ -363,7 +573,7 @@ export function CustomersOrdersView({
             {t('Customers & Orders')}
           </h1>
           <p className="text-sm text-slate-600 mt-0.5">
-            {t('Manage BD customer orders, delivery charges, outcomes, and CSV exports')}
+            {t('Manage BD customer orders, paid/due amounts, outcomes, and CSV exports')}
           </p>
         </div>
         <button
@@ -376,24 +586,39 @@ export function CustomersOrdersView({
         </button>
       </div>
 
-      {/* Top 3 Live Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-        <div className="icy-card-hover animate-icy-enter bg-white/90 backdrop-blur-sm border border-sky-200 rounded-xl p-4">
+      {/* Top 4 Live Summary Cards (Mobile 2x2, Desktop 4x1) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="icy-card-hover animate-icy-enter bg-white/90 backdrop-blur-sm border border-sky-200 rounded-xl p-3.5 sm:p-4">
           <p className="text-xs font-medium text-slate-500">{t('Saved BD Customers')}</p>
-          <p className="text-2xl font-bold text-slate-900 font-mono-num mt-1">
+          <p className="text-xl sm:text-2xl font-bold text-slate-900 font-mono-num mt-1">
             {summary.uniqueCustomers.toLocaleString('en-US')}
           </p>
         </div>
-        <div className="icy-card-hover animate-icy-enter bg-white/90 backdrop-blur-sm border border-sky-200 rounded-xl p-4" style={{ animationDelay: '60ms' }}>
+        <div
+          className="icy-card-hover animate-icy-enter bg-white/90 backdrop-blur-sm border border-sky-200 rounded-xl p-3.5 sm:p-4"
+          style={{ animationDelay: '50ms' }}
+        >
           <p className="text-xs font-medium text-slate-500">{t('Recorded Customer Orders')}</p>
-          <p className="text-2xl font-bold text-slate-900 font-mono-num mt-1">
+          <p className="text-xl sm:text-2xl font-bold text-slate-900 font-mono-num mt-1">
             {summary.totalOrders.toLocaleString('en-US')}
           </p>
         </div>
-        <div className="icy-card-hover animate-icy-enter bg-white/90 backdrop-blur-sm border border-sky-200 rounded-xl p-4" style={{ animationDelay: '120ms' }}>
-          <p className="text-xs font-medium text-slate-500">{t('Lifetime Customer Value')} (৳)</p>
-          <p className="text-2xl font-bold text-emerald-700 font-mono-num mt-1">
-            {formatBDT(summary.lifetimeValue)}
+        <div
+          className="icy-card-hover animate-icy-enter bg-white/90 backdrop-blur-sm border border-sky-200 rounded-xl p-3.5 sm:p-4"
+          style={{ animationDelay: '100ms' }}
+        >
+          <p className="text-xs font-medium text-slate-500">{t('Customer Paid')} (৳)</p>
+          <p className="text-xl sm:text-2xl font-bold text-emerald-700 font-mono-num mt-1">
+            {formatBDT(summary.totalPaid)}
+          </p>
+        </div>
+        <div
+          className="icy-card-hover animate-icy-enter bg-white/90 backdrop-blur-sm border border-sky-200 rounded-xl p-3.5 sm:p-4"
+          style={{ animationDelay: '150ms' }}
+        >
+          <p className="text-xs font-medium text-slate-500">{t('Customer Due (Baki)')}</p>
+          <p className="text-xl sm:text-2xl font-bold text-red-600 font-mono-num mt-1">
+            {formatBDT(summary.totalDue)}
           </p>
         </div>
       </div>
@@ -403,10 +628,10 @@ export function CustomersOrdersView({
         {(
           [
             ['All', 'All Orders'],
-            ['Order Received', 'Order Received'],
-            ['Rejected / Not Received', 'Rejected / Not Received'],
-            ['Not Received Call', 'Not Received Call'],
+            ['Paid', 'Paid'],
             ['Pending', 'Pending'],
+            ['Not Received Call', 'Not Received Call'],
+            ['Rejected / Not Received', 'Rejected / Not Received'],
           ] as [StatusFilter, string][]
         ).map(([key, label]) => {
           const active = statusFilter === key;
@@ -436,7 +661,7 @@ export function CustomersOrdersView({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={t('Search by serial, customer name, phone, district, product...')}
-            className="w-full min-h-[42px] pl-9 pr-3 py-2 border border-slate-300 rounded-lg text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
+            className="w-full min-h-[44px] pl-9 pr-3 py-2 border border-slate-300 rounded-lg text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
           />
         </div>
 
@@ -525,8 +750,8 @@ export function CustomersOrdersView({
                   <th className="py-3 px-3">{tr('Customer & Phone', 'কাস্টমার ও ফোন')}</th>
                   <th className="py-3 px-3">{tr('Delivery Location', 'ডেলিভারি ঠিকানা')}</th>
                   <th className="py-3 px-3">{tr('Product & Qty', 'পণ্য ও পরিমাণ')}</th>
-                  <th className="py-3 px-3 text-right">{tr('Order Total', 'মোট টাকা')}</th>
-                  <th className="py-3 px-3">{tr('Outcome Status', 'ডেলিভারি স্ট্যাটাস')}</th>
+                  <th className="py-3 px-3 text-right">{tr('Total / Paid / Due', 'মোট / পরিশোধ / বাকি')}</th>
+                  <th className="py-3 px-3">{tr('Outcome Status', 'অর্ডার স্ট্যাটাস')}</th>
                   <th className="py-3 px-3 text-right">{tr('Actions', 'অ্যাকশন')}</th>
                 </tr>
               </thead>
@@ -583,10 +808,22 @@ export function CustomersOrdersView({
                           {tr('Qty', 'সংখ্যা')} {order.quantity} × {formatBDT(order.unitPrice)} + {tr('Del', 'ডেলি')} {formatBDT(order.deliveryCharge)}
                         </div>
                       </td>
-                      <td className="py-3 px-3 align-top text-right whitespace-nowrap">
-                        <div className="font-mono-num font-bold text-slate-900">
+                      <td className="py-3 px-3 align-top text-right whitespace-nowrap font-mono-num">
+                        <div className="font-bold text-slate-900">
                           {formatBDT(order.totalSpent)}
                         </div>
+                        {order.status !== 'Rejected / Not Received' && (
+                          <>
+                            <div className="text-xs text-emerald-700 font-semibold">
+                              {t('Paid')}: {formatBDT(order.paidAmount)}
+                            </div>
+                            {order.dueAmount > 0 && (
+                              <div className="text-xs text-red-600 font-bold">
+                                {t('Due')}: {formatBDT(order.dueAmount)}
+                              </div>
+                            )}
+                          </>
+                        )}
                       </td>
                       <td className="py-3 px-3 align-top">
                         <select
@@ -608,6 +845,31 @@ export function CustomersOrdersView({
                       </td>
                       <td className="py-3 px-3 align-top text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1">
+                          {order.dueAmount > 0 && order.status !== 'Rejected / Not Received' && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPayDueTarget(order);
+                                  setPayDueInput(String(Math.round(order.dueAmount)));
+                                }}
+                                className="min-h-[36px] px-2 py-1 text-xs font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg inline-flex items-center gap-1 cursor-pointer"
+                                title={t('Pay Due')}
+                              >
+                                <Wallet className="w-3.5 h-3.5" />
+                                {t('Pay Due')}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => markOrderPaid(order)}
+                                className="min-h-[36px] px-2 py-1 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg inline-flex items-center gap-1 cursor-pointer"
+                                title={t('Mark Paid')}
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                {t('Paid')}
+                              </button>
+                            </>
+                          )}
                           <button
                             type="button"
                             onClick={() => openRepeatModal(order)}
@@ -653,14 +915,14 @@ export function CustomersOrdersView({
                   className="icy-card-hover animate-icy-enter bg-white/90 backdrop-blur-sm border border-sky-200 rounded-xl p-4 space-y-3"
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-start gap-2.5">
+                    <div className="flex items-start gap-2.5 min-w-0">
                       <input
                         type="checkbox"
                         checked={selectedIds.has(order.id)}
                         onChange={() => toggleSelectOne(order.id)}
-                        className="w-5 h-5 mt-0.5 rounded accent-emerald-600"
+                        className="w-5 h-5 mt-0.5 rounded accent-emerald-600 shrink-0"
                       />
-                      <div>
+                      <div className="min-w-0">
                         <div className="flex items-center gap-2 text-xs font-mono-num text-slate-600">
                           <span className="font-bold text-slate-900 text-sm">
                             #{order.serialNumber}
@@ -668,15 +930,15 @@ export function CustomersOrdersView({
                           <span>·</span>
                           <span>{order.orderDate}</span>
                         </div>
-                        <h3 className="font-bold text-slate-900 text-base mt-0.5">
+                        <h3 className="font-bold text-slate-900 text-base mt-0.5 truncate">
                           {order.customerName}
                         </h3>
-                        <p className="text-xs text-slate-600 font-mono-num">
+                        <p className="text-xs text-slate-600 font-mono-num truncate">
                           {order.phone} · {order.numberOption}
                         </p>
                       </div>
                     </div>
-                    <div className="text-right">
+                    <div className="text-right shrink-0">
                       <div className="font-mono-num font-bold text-base text-slate-900">
                         {formatBDT(order.totalSpent)}
                       </div>
@@ -687,6 +949,22 @@ export function CustomersOrdersView({
                       )}
                     </div>
                   </div>
+
+                  {/* Paid & Due Strip */}
+                  {order.status !== 'Rejected / Not Received' && (
+                    <div className="flex items-center justify-between gap-2 text-xs font-mono-num bg-white border border-sky-100 rounded-lg px-3 py-2">
+                      <span className="font-semibold text-emerald-700">
+                        {t('Paid')}: {formatBDT(order.paidAmount)}
+                      </span>
+                      <span
+                        className={`font-bold ${
+                          order.dueAmount > 0 ? 'text-red-600' : 'text-slate-500'
+                        }`}
+                      >
+                        {t('Due')}: {formatBDT(order.dueAmount)}
+                      </span>
+                    </div>
+                  )}
 
                   <div className="text-xs text-slate-600 space-y-1 bg-sky-50/80 border border-sky-100 rounded-lg p-2.5">
                     <p className="font-semibold text-slate-800">
@@ -706,7 +984,7 @@ export function CustomersOrdersView({
                       onChange={(e) =>
                         updateOrderStatus(order.id, e.target.value as OrderStatus)
                       }
-                      className={`min-h-[42px] px-3 py-1.5 text-sm sm:text-xs font-semibold rounded-lg border flex-1 ${getStatusColor(
+                      className={`min-h-[42px] px-3 py-1.5 text-sm font-semibold rounded-lg border flex-1 ${getStatusColor(
                         order.status
                       )}`}
                     >
@@ -717,6 +995,30 @@ export function CustomersOrdersView({
                       ))}
                     </select>
                   </div>
+
+                  {order.dueAmount > 0 && order.status !== 'Rejected / Not Received' && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPayDueTarget(order);
+                          setPayDueInput(String(Math.round(order.dueAmount)));
+                        }}
+                        className="min-h-[42px] px-3 py-1.5 text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Wallet className="w-3.5 h-3.5" />
+                        {t('Pay Due')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => markOrderPaid(order)}
+                        className="min-h-[42px] px-3 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        {t('Mark Paid')}
+                      </button>
+                    </div>
+                  )}
 
                   <div className="grid grid-cols-3 gap-2 pt-1">
                     <button
@@ -755,7 +1057,7 @@ export function CustomersOrdersView({
       {/* Add / Edit Customer Order Modal */}
       {showForm && (
         <div className="animate-icy-backdrop fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="animate-icy-modal bg-white/95 backdrop-blur-md border border-sky-200 w-full sm:max-w-2xl max-h-[92vh] rounded-t-2xl sm:rounded-2xl overflow-hidden flex flex-col">
+          <div className="animate-icy-modal bg-white/95 backdrop-blur-md border border-sky-200 w-full sm:max-w-2xl max-h-[92dvh] rounded-t-2xl sm:rounded-2xl overflow-hidden flex flex-col">
             <div className="px-5 py-4 border-b border-sky-200 bg-sky-50/80 flex items-center justify-between shrink-0">
               <h2 className="text-lg font-bold text-slate-900">
                 {editingOrder
@@ -771,7 +1073,7 @@ export function CustomersOrdersView({
               </button>
             </div>
 
-            <div className="p-5 overflow-y-auto space-y-5 flex-1">
+            <div className="p-4 sm:p-5 overflow-y-auto space-y-5 flex-1">
               {formError && (
                 <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
                   {formError}
@@ -901,10 +1203,10 @@ export function CustomersOrdersView({
                 </div>
               </div>
 
-              {/* Section: Product & Pricing */}
+              {/* Section: Product, Pricing & Paid/Due */}
               <div className="space-y-3 pt-4 border-t border-sky-200">
                 <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                  {tr('2. Product & Pricing', '২. পণ্য ও মূল্য')}
+                  {tr('2. Product, Pricing & Payment', '২. পণ্য, মূল্য ও পরিশোধ')}
                 </h3>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -960,7 +1262,11 @@ export function CustomersOrdersView({
                       min="1"
                       value={form.quantity}
                       onChange={(e) =>
-                        setForm({ ...form, quantity: Math.max(1, Number(e.target.value) || 1) })
+                        syncPricingAndPayment(
+                          Math.max(1, Number(e.target.value) || 1),
+                          form.unitPrice,
+                          form.deliveryCharge
+                        )
                       }
                       className="w-full min-h-[44px] px-3 py-2 border border-slate-300 rounded-lg text-base sm:text-sm font-mono-num"
                     />
@@ -974,7 +1280,11 @@ export function CustomersOrdersView({
                       min="0"
                       value={form.unitPrice}
                       onChange={(e) =>
-                        setForm({ ...form, unitPrice: Math.max(0, Number(e.target.value) || 0) })
+                        syncPricingAndPayment(
+                          form.quantity,
+                          Math.max(0, Number(e.target.value) || 0),
+                          form.deliveryCharge
+                        )
                       }
                       className="w-full min-h-[44px] px-3 py-2 border border-slate-300 rounded-lg text-base sm:text-sm font-mono-num"
                     />
@@ -988,10 +1298,11 @@ export function CustomersOrdersView({
                       min="0"
                       value={form.deliveryCharge}
                       onChange={(e) =>
-                        setForm({
-                          ...form,
-                          deliveryCharge: Math.max(0, Number(e.target.value) || 0),
-                        })
+                        syncPricingAndPayment(
+                          form.quantity,
+                          form.unitPrice,
+                          Math.max(0, Number(e.target.value) || 0)
+                        )
                       }
                       className="w-full min-h-[44px] px-3 py-2 border border-slate-300 rounded-lg text-base sm:text-sm font-mono-num"
                     />
@@ -1007,7 +1318,9 @@ export function CustomersOrdersView({
                       <button
                         key={amt}
                         type="button"
-                        onClick={() => setForm({ ...form, deliveryCharge: amt })}
+                        onClick={() =>
+                          syncPricingAndPayment(form.quantity, form.unitPrice, amt)
+                        }
                         className={`px-2.5 py-1 text-xs font-mono-num font-semibold rounded border cursor-pointer ${
                           form.deliveryCharge === amt
                             ? 'bg-emerald-600 text-white border-emerald-600'
@@ -1020,15 +1333,85 @@ export function CustomersOrdersView({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center pt-2">
+                {/* Order Total Banner */}
+                <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 flex items-center justify-between">
+                  <span className="text-xs font-semibold text-emerald-900">
+                    {tr('Order Total (Qty × Price + Del)', 'মোট বিল (সংখ্যা × দাম + ডেলিভারি)')}
+                  </span>
+                  <span className="text-lg font-bold font-mono-num text-emerald-700">
+                    {formatBDT(computedOrderTotal)}
+                  </span>
+                </div>
+
+                {/* Customer Paid & Due Tracking Box */}
+                <div className="p-3.5 bg-sky-50/90 border border-sky-200 rounded-xl space-y-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-semibold text-slate-700 mr-1">
+                      {tr('Customer Payment:', 'কাস্টমারের পেমেন্ট:')}
+                    </span>
+                    {(
+                      [
+                        ['full_paid', tr('Full Paid', 'সম্পূর্ণ পরিশোধ')],
+                        ['partial', tr('Partial / Advance', 'আংশিক / অগ্রিম')],
+                        ['full_due', tr('Full Due', 'সম্পূর্ণ বাকি')],
+                      ] as [OrderPayMode, string][]
+                    ).map(([mode, lbl]) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => handlePayModeChange(mode)}
+                        className={`min-h-[38px] px-3 py-1.5 text-xs font-semibold rounded-lg border cursor-pointer ${
+                          payMode === mode
+                            ? 'bg-sky-700 text-white border-sky-700'
+                            : 'bg-white text-slate-700 border-sky-200 hover:bg-sky-50'
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-emerald-800 mb-1">
+                        {tr('Customer Paid (৳)', 'কাস্টমার দিয়েছে (৳)')}
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        max={computedOrderTotal}
+                        step="0.01"
+                        value={form.paidAmount}
+                        onChange={(e) => handlePaidInputChange(e.target.value)}
+                        className="w-full min-h-[44px] px-3 py-2 bg-white border border-slate-300 rounded-lg text-base sm:text-sm font-mono-num"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-red-700 mb-1">
+                        {tr('Customer Due / Baki (৳)', 'কাস্টমারের বাকি (৳)')}
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        max={computedOrderTotal}
+                        step="0.01"
+                        value={form.dueAmount}
+                        onChange={(e) => handleDueInputChange(e.target.value)}
+                        className="w-full min-h-[44px] px-3 py-2 bg-white border border-slate-300 rounded-lg text-base sm:text-sm font-mono-num"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      {tr('Outcome Status', 'ডেলিভারি স্ট্যাটাস')}
+                      {tr('Outcome Status', 'অর্ডার স্ট্যাটাস')}
                     </label>
                     <select
                       value={form.status}
                       onChange={(e) =>
-                        setForm({ ...form, status: e.target.value as OrderStatus })
+                        handleFormStatusChange(e.target.value as OrderStatus)
                       }
                       className="w-full min-h-[44px] px-3 py-2 border border-slate-300 rounded-lg text-base sm:text-sm bg-white"
                     >
@@ -1039,27 +1422,18 @@ export function CustomersOrdersView({
                       ))}
                     </select>
                   </div>
-                  <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 flex items-center justify-between">
-                    <span className="text-xs font-semibold text-emerald-900">
-                      {tr('Order Total (Qty × Price + Del)', 'মোট বিল (সংখ্যা × দাম + ডেলিভারি)')}
-                    </span>
-                    <span className="text-lg font-bold font-mono-num text-emerald-700">
-                      {formatBDT(computedOrderTotal)}
-                    </span>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      {tr('Notes (Optional)', 'নোট (ঐচ্ছিক)')}
+                    </label>
+                    <input
+                      type="text"
+                      value={form.notes}
+                      onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                      placeholder={tr('Courier note or special request', 'কুরিয়ার নোট বা বিশেষ নির্দেশনা')}
+                      className="w-full min-h-[44px] px-3 py-2 border border-slate-300 rounded-lg text-base sm:text-sm"
+                    />
                   </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    {tr('Notes (Optional)', 'নোট (ঐচ্ছিক)')}
-                  </label>
-                  <input
-                    type="text"
-                    value={form.notes}
-                    onChange={(e) => setForm({ ...form, notes: e.target.value })}
-                    placeholder={tr('Courier note or special request', 'কুরিয়ার নোট বা বিশেষ নির্দেশনা')}
-                    className="w-full min-h-[44px] px-3 py-2 border border-slate-300 rounded-lg text-base sm:text-sm"
-                  />
                 </div>
               </div>
             </div>
@@ -1083,6 +1457,68 @@ export function CustomersOrdersView({
                   : editingOrder
                   ? tr('Update Order', 'অর্ডার আপডেট করুন')
                   : t('Save Order')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Pay Due Quick Modal */}
+      {payDueTarget && (
+        <div
+          className="animate-icy-backdrop fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setPayDueTarget(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="animate-icy-modal bg-white/95 backdrop-blur-md border border-sky-200 w-full sm:max-w-sm rounded-t-2xl sm:rounded-2xl p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5 space-y-4"
+          >
+            <h3 className="text-base font-bold text-slate-900">
+              {t('Pay Due')} · #{payDueTarget.serialNumber} {payDueTarget.customerName}
+            </h3>
+            <p className="text-xs text-slate-600 font-mono-num">
+              {tr('Remaining Due:', 'অবশিষ্ট বাকি:')} {formatBDT(payDueTarget.dueAmount)}
+            </p>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                {tr('Amount Paid Now (৳)', 'এখন পরিশোধের পরিমাণ (৳)')}
+              </label>
+              <input
+                type="number"
+                min="1"
+                max={payDueTarget.dueAmount}
+                step="0.01"
+                value={payDueInput}
+                onChange={(e) => setPayDueInput(e.target.value)}
+                className="w-full min-h-[44px] px-3 py-2 border border-slate-300 rounded-lg text-base sm:text-sm font-mono-num"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPayDueTarget(null)}
+                className="min-h-[44px] px-4 py-2 border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 cursor-pointer"
+              >
+                {t('Cancel')}
+              </button>
+              <button
+                type="button"
+                disabled={payingDue}
+                onClick={async () => {
+                  const amt = Number(payDueInput) || 0;
+                  if (amt > 0) {
+                    setPayingDue(true);
+                    try {
+                      await payOrderDue(payDueTarget, amt);
+                    } finally {
+                      setPayingDue(false);
+                    }
+                  }
+                  setPayDueTarget(null);
+                }}
+                className="min-h-[44px] px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white rounded-lg text-xs font-semibold cursor-pointer"
+              >
+                {tr('Record Payment', 'পেমেন্ট সেভ করুন')}
               </button>
             </div>
           </div>

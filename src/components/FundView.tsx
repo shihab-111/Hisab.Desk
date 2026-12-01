@@ -15,7 +15,13 @@ import { useLanguage } from '../contexts/LanguageContext';
 import { downloadCsvFile, formatBDT, getDhakaDateString } from '../lib/utils';
 import { FundEntry, FundEntryType, PAYMENT_METHODS, PaymentMethod } from '../types';
 
-export function FundView({ openNewTrigger = 0 }: { openNewTrigger?: number }) {
+export function FundView({
+  openNewTrigger = 0,
+  onConsumeNewTrigger,
+}: {
+  openNewTrigger?: number;
+  onConsumeNewTrigger?: () => void;
+}) {
   const {
     activeBusiness,
     funds,
@@ -52,6 +58,7 @@ export function FundView({ openNewTrigger = 0 }: { openNewTrigger?: number }) {
       setEditingEntry(null);
       setForm(buildEmptyForm());
       setShowForm(true);
+      onConsumeNewTrigger?.();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openNewTrigger]);
@@ -66,11 +73,13 @@ export function FundView({ openNewTrigger = 0 }: { openNewTrigger?: number }) {
     }
     const netManualFund = totalDeposits - totalWithdrawals;
 
-    // Product Sales (All non-rejected orders, plus breakdown of Received orders)
+    // Product Sales (All non-rejected orders + Paid/Due breakdown)
     const activeOrders = orders.filter((o) => o.status !== 'Rejected / Not Received');
     const totalSalesRevenue = activeOrders.reduce((s, o) => s + (o.totalSpent || 0), 0);
-    const receivedSalesOnly = orders
-      .filter((o) => o.status === 'Order Received')
+    const totalCustomerPaid = activeOrders.reduce((s, o) => s + (o.paidAmount || 0), 0);
+    const totalCustomerDue = activeOrders.reduce((s, o) => s + (o.dueAmount || 0), 0);
+    const paidOrdersTotal = orders
+      .filter((o) => o.status === 'Paid')
       .reduce((s, o) => s + (o.totalSpent || 0), 0);
 
     // Expenses Paid & Total Expenses (Paid + Due)
@@ -85,9 +94,9 @@ export function FundView({ openNewTrigger = 0 }: { openNewTrigger?: number }) {
       totalExpensesDue += e.dueAmount || 0;
     }
 
-    // Current Available Fund after paid expenses & selling products
-    const availableFundCash = netManualFund + totalSalesRevenue - totalExpensesPaid;
-    // Net Fund after clearing all pending Baki dues as well
+    // Current Available Fund after collected customer payments & paid expenses
+    const availableFundCash = netManualFund + totalCustomerPaid - totalExpensesPaid;
+    // Net Fund including all order values minus all expenses (including dues)
     const netFundAfterAllDues = netManualFund + totalSalesRevenue - totalExpensesAll;
 
     return {
@@ -95,7 +104,9 @@ export function FundView({ openNewTrigger = 0 }: { openNewTrigger?: number }) {
       totalWithdrawals,
       netManualFund,
       totalSalesRevenue,
-      receivedSalesOnly,
+      totalCustomerPaid,
+      totalCustomerDue,
+      paidOrdersTotal,
       activeOrderCount: activeOrders.length,
       totalExpensesPaid,
       totalExpensesDue,
@@ -234,10 +245,10 @@ export function FundView({ openNewTrigger = 0 }: { openNewTrigger?: number }) {
           <div className="icy-card-hover p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200/80">
             <p className="text-xs text-emerald-800 font-medium">{t('+ Product Sales Revenue')}</p>
             <p className="text-xl font-bold font-mono-num text-emerald-700 mt-1">
-              +{formatBDT(summary.totalSalesRevenue)}
+              +{formatBDT(summary.totalCustomerPaid)}
             </p>
             <p className="text-[11px] text-emerald-800/80 font-mono-num mt-1">
-              {summary.activeOrderCount} {tr('active orders', 'অর্ডার')} · {tr('Received', 'রিসিভড')}: {formatBDT(summary.receivedSalesOnly)}
+              {summary.activeOrderCount} {tr('orders', 'অর্ডার')} · {t('Due')}: {formatBDT(summary.totalCustomerDue)}
             </p>
           </div>
 
@@ -443,14 +454,14 @@ export function FundView({ openNewTrigger = 0 }: { openNewTrigger?: number }) {
                       });
                       setShowForm(true);
                     }}
-                    className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-slate-700 border border-sky-200 hover:bg-sky-50 rounded-lg"
+                    className="min-h-[42px] px-3.5 py-1.5 text-xs font-semibold text-slate-700 border border-sky-200 hover:bg-sky-50 rounded-lg cursor-pointer"
                   >
                     {t('Edit')}
                   </button>
                   <button
                     type="button"
                     onClick={() => setConfirmDelete(f)}
-                    className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-red-600 border border-red-200 rounded-lg"
+                    className="min-h-[42px] px-3.5 py-1.5 text-xs font-semibold text-red-600 border border-red-200 rounded-lg cursor-pointer"
                   >
                     {t('Delete')}
                   </button>
@@ -464,7 +475,7 @@ export function FundView({ openNewTrigger = 0 }: { openNewTrigger?: number }) {
       {/* Add / Edit Fund Modal */}
       {showForm && (
         <div className="animate-icy-backdrop fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="animate-icy-modal bg-white/95 backdrop-blur-md border border-sky-200 w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl overflow-hidden flex flex-col max-h-[90vh]">
+          <div className="animate-icy-modal bg-white/95 backdrop-blur-md border border-sky-200 w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl overflow-hidden flex flex-col max-h-[92dvh]">
             <div className="px-5 py-4 border-b border-sky-200 bg-sky-50/80 flex items-center justify-between">
               <h2 className="text-base font-bold text-slate-900">
                 {editingEntry

@@ -76,6 +76,8 @@ export interface OrderInput {
   unitPrice: number;
   deliveryCharge: number;
   totalSpent: number;
+  paidAmount: number;
+  dueAmount: number;
   status: OrderStatus;
   pathaoDispatched: boolean;
   notes: string;
@@ -142,6 +144,8 @@ interface FirebaseContextValue {
   createOrder: (input: OrderInput) => Promise<CustomerOrder>;
   updateOrder: (orderId: string, input: OrderInput) => Promise<void>;
   updateOrderStatus: (orderId: string, status: OrderStatus) => Promise<void>;
+  payOrderDue: (order: CustomerOrder, addPaymentAmount: number) => Promise<void>;
+  markOrderPaid: (order: CustomerOrder) => Promise<void>;
   markOrderPathaoDispatched: (orderId: string) => Promise<void>;
   deleteOrder: (orderId: string) => Promise<void>;
   createExpense: (input: ExpenseInput) => Promise<void>;
@@ -324,10 +328,31 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       { includeMetadataChanges: true },
       (snap) => {
         setPending('orders', snap.metadata.hasPendingWrites);
-        const list: CustomerOrder[] = snap.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<CustomerOrder, 'id'>),
-        }));
+        const list: CustomerOrder[] = snap.docs.map((d) => {
+          const raw = d.data() as Omit<CustomerOrder, 'id' | 'status'> & { status: string };
+          const normalizedStatus: OrderStatus =
+            raw.status === 'Order Received' ? 'Paid' : (raw.status as OrderStatus);
+          const total = Math.max(0, Number(raw.totalSpent) || 0);
+          const paid =
+            typeof raw.paidAmount === 'number'
+              ? Math.min(total, Math.max(0, raw.paidAmount))
+              : normalizedStatus === 'Paid'
+                ? total
+                : 0;
+          const due =
+            typeof raw.dueAmount === 'number'
+              ? Math.max(0, raw.dueAmount)
+              : normalizedStatus === 'Rejected / Not Received'
+                ? 0
+                : Math.max(0, Math.round((total - paid) * 100) / 100);
+          return {
+            ...raw,
+            id: d.id,
+            status: normalizedStatus,
+            paidAmount: paid,
+            dueAmount: due,
+          };
+        });
         list.sort((a, b) => (b.serialNumber || 0) - (a.serialNumber || 0));
         setOrders(list);
       },
@@ -501,6 +526,16 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       const unitPrice = Math.max(0, Number(input.unitPrice) || 0);
       const deliveryCharge = Math.max(0, Number(input.deliveryCharge) || 0);
       const totalSpent = qty * unitPrice + deliveryCharge;
+      const paidAmount =
+        input.status === 'Paid'
+          ? totalSpent
+          : input.status === 'Rejected / Not Received'
+            ? 0
+            : Math.min(totalSpent, Math.max(0, Math.round((Number(input.paidAmount) || 0) * 100) / 100));
+      const dueAmount =
+        input.status === 'Rejected / Not Received'
+          ? 0
+          : Math.max(0, Math.round((totalSpent - paidAmount) * 100) / 100);
       const merchantOrderId =
         input.merchantOrderId.trim() || `ORD-${String(serialNumber).padStart(4, '0')}`;
 
@@ -527,6 +562,8 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
         unitPrice,
         deliveryCharge,
         totalSpent,
+        paidAmount,
+        dueAmount,
         status: input.status,
         pathaoDispatched: Boolean(input.pathaoDispatched),
         notes: input.notes.trim().slice(0, 500),
@@ -556,6 +593,16 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
       const unitPrice = Math.max(0, Number(input.unitPrice) || 0);
       const deliveryCharge = Math.max(0, Number(input.deliveryCharge) || 0);
       const totalSpent = qty * unitPrice + deliveryCharge;
+      const paidAmount =
+        input.status === 'Paid'
+          ? totalSpent
+          : input.status === 'Rejected / Not Received'
+            ? 0
+            : Math.min(totalSpent, Math.max(0, Math.round((Number(input.paidAmount) || 0) * 100) / 100));
+      const dueAmount =
+        input.status === 'Rejected / Not Received'
+          ? 0
+          : Math.max(0, Math.round((totalSpent - paidAmount) * 100) / 100);
 
       try {
         await updateDoc(doc(db, 'businesses', activeBusiness.id, 'orders', orderId), {
@@ -578,6 +625,8 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
           unitPrice,
           deliveryCharge,
           totalSpent,
+          paidAmount,
+          dueAmount,
           status: input.status,
           pathaoDispatched: Boolean(input.pathaoDispatched),
           notes: input.notes.trim().slice(0, 500),
@@ -594,9 +643,77 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
     async (orderId: string, status: OrderStatus) => {
       if (!user || !activeBusiness) return;
       const path = `businesses/${activeBusiness.id}/orders/${orderId}`;
+      const existingOrder = orders.find((o) => o.id === orderId);
+      const total = existingOrder?.totalSpent || 0;
+      let paidAmount = existingOrder?.paidAmount || 0;
+      let dueAmount = existingOrder?.dueAmount ?? total;
+
+      if (status === 'Paid') {
+        paidAmount = total;
+        dueAmount = 0;
+      } else if (status === 'Rejected / Not Received') {
+        paidAmount = 0;
+        dueAmount = 0;
+      } else if (existingOrder?.status === 'Paid') {
+        paidAmount = 0;
+        dueAmount = total;
+      } else {
+        paidAmount = Math.min(total, Math.max(0, paidAmount));
+        dueAmount = Math.max(0, Math.round((total - paidAmount) * 100) / 100);
+      }
+
       try {
         await updateDoc(doc(db, 'businesses', activeBusiness.id, 'orders', orderId), {
           status,
+          paidAmount,
+          dueAmount,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, path);
+      }
+    },
+    [user, activeBusiness, orders]
+  );
+
+  const payOrderDue = useCallback(
+    async (order: CustomerOrder, addPaymentAmount: number) => {
+      if (!user || !activeBusiness) return;
+      const path = `businesses/${activeBusiness.id}/orders/${order.id}`;
+      const paid = Math.min(
+        order.totalSpent,
+        Math.round(((order.paidAmount || 0) + Math.max(0, addPaymentAmount)) * 100) / 100
+      );
+      const due = Math.max(0, Math.round((order.totalSpent - paid) * 100) / 100);
+      const status: OrderStatus =
+        due <= 0.01
+          ? 'Paid'
+          : order.status === 'Rejected / Not Received'
+            ? 'Pending'
+            : order.status;
+      try {
+        await updateDoc(doc(db, 'businesses', activeBusiness.id, 'orders', order.id), {
+          paidAmount: paid,
+          dueAmount: due,
+          status,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, path);
+      }
+    },
+    [user, activeBusiness]
+  );
+
+  const markOrderPaid = useCallback(
+    async (order: CustomerOrder) => {
+      if (!user || !activeBusiness) return;
+      const path = `businesses/${activeBusiness.id}/orders/${order.id}`;
+      try {
+        await updateDoc(doc(db, 'businesses', activeBusiness.id, 'orders', order.id), {
+          paidAmount: order.totalSpent,
+          dueAmount: 0,
+          status: 'Paid',
           updatedAt: serverTimestamp(),
         });
       } catch (error) {
@@ -885,6 +1002,8 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
     createOrder,
     updateOrder,
     updateOrderStatus,
+    payOrderDue,
+    markOrderPaid,
     markOrderPathaoDispatched,
     deleteOrder,
     createExpense,

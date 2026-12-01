@@ -2,7 +2,7 @@ import { Timestamp } from 'firebase/firestore';
 
 export type OrderStatus =
   | 'Pending'
-  | 'Order Received'
+  | 'Paid'
   | 'Rejected / Not Received'
   | 'Not Received Call';
 
@@ -77,6 +77,8 @@ export interface CustomerOrder {
   unitPrice: number;
   deliveryCharge: number;
   totalSpent: number;
+  paidAmount: number;
+  dueAmount: number;
   status: OrderStatus;
   pathaoDispatched: boolean;
   notes: string;
@@ -139,7 +141,7 @@ export interface FundEntry {
 }
 
 export const ORDER_STATUSES: OrderStatus[] = [
-  'Order Received',
+  'Paid',
   'Pending',
   'Not Received Call',
   'Rejected / Not Received',

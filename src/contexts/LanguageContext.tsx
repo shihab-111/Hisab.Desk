@@ -94,12 +94,13 @@ const EN_TO_BN: Record<string, string> = {
 
   // Customer (Order)
   'Customers & Orders': 'কাস্টমার ও অর্ডার',
-  'Manage BD customer orders, delivery charges, outcomes, and CSV exports': 'কাস্টমারের অর্ডার, ডেলিভারি চার্জ, স্ট্যাটাস এবং সিএসভি পরিচালনা করুন',
+  'Manage BD customer orders, paid/due amounts, outcomes, and CSV exports': 'কাস্টমারের অর্ডার, পরিশোধ ও বাকি টাকা, স্ট্যাটাস এবং সিএসভি পরিচালনা করুন',
   'Saved BD Customers': 'সংরক্ষিত কাস্টমার',
   'Recorded Customer Orders': 'মোট রেকর্ডকৃত অর্ডার',
   'Lifetime Customer Value': 'মোট অর্ডার মূল্য',
+  'Customer Paid': 'কাস্টমার পরিশোধ',
+  'Customer Due (Baki)': 'কাস্টমার বাকি (বকেয়া)',
   'All Orders': 'সব অর্ডার',
-  'Order Received': 'অর্ডার রিসিভড',
   'Pending': 'পেন্ডিং',
   'Not Received Call': 'কল রিসিভ হয়নি',
   'Rejected / Not Received': 'রিজেক্ট / রিসিভ করেনি',

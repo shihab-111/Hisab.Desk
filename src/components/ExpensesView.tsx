@@ -35,11 +35,15 @@ import {
 
 interface ExpensesViewProps {
   openNewTrigger?: number;
+  onConsumeNewTrigger?: () => void;
 }
 
 type PaymentFilter = 'All' | PaymentStatus;
 
-export function ExpensesView({ openNewTrigger = 0 }: ExpensesViewProps) {
+export function ExpensesView({
+  openNewTrigger = 0,
+  onConsumeNewTrigger,
+}: ExpensesViewProps) {
   const {
     activeBusiness,
     expenses,
@@ -123,6 +127,7 @@ export function ExpensesView({ openNewTrigger = 0 }: ExpensesViewProps) {
       setForm(buildEmptyForm());
       setFormError('');
       setShowForm(true);
+      onConsumeNewTrigger?.();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openNewTrigger]);
@@ -595,19 +600,19 @@ export function ExpensesView({ openNewTrigger = 0 }: ExpensesViewProps) {
               </button>
             ))}
             {period === 'custom' && (
-              <div className="flex items-center gap-1.5 ml-1 shrink-0">
+              <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto mt-1 sm:mt-0 sm:ml-1 shrink-0">
                 <input
                   type="date"
                   value={customStart}
                   onChange={(e) => setCustomStart(e.target.value)}
-                  className="min-h-[38px] px-2 border border-slate-300 rounded-lg text-base sm:text-xs font-mono-num"
+                  className="flex-1 min-w-[125px] min-h-[38px] px-2 border border-slate-300 rounded-lg text-base sm:text-xs font-mono-num"
                 />
                 <span className="text-xs text-slate-500">-</span>
                 <input
                   type="date"
                   value={customEnd}
                   onChange={(e) => setCustomEnd(e.target.value)}
-                  className="min-h-[38px] px-2 border border-slate-300 rounded-lg text-base sm:text-xs font-mono-num"
+                  className="flex-1 min-w-[125px] min-h-[38px] px-2 border border-slate-300 rounded-lg text-base sm:text-xs font-mono-num"
                 />
               </div>
             )}
@@ -617,7 +622,7 @@ export function ExpensesView({ openNewTrigger = 0 }: ExpensesViewProps) {
             <select
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
-              className="min-h-[40px] px-3 py-1.5 border border-slate-300 rounded-lg text-base sm:text-xs font-medium bg-white/90 backdrop-blur-sm"
+              className="flex-1 sm:flex-initial min-w-[140px] min-h-[40px] px-3 py-1.5 border border-slate-300 rounded-lg text-base sm:text-xs font-medium bg-white/90 backdrop-blur-sm"
             >
               <option value="All">{tr('All Categories', 'সব ক্যাটাগরি')}</option>
               {allCategoryNames.map((cat) => (
@@ -919,7 +924,7 @@ export function ExpensesView({ openNewTrigger = 0 }: ExpensesViewProps) {
       {/* Add / Edit Expense Modal */}
       {showForm && (
         <div className="animate-icy-backdrop fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="animate-icy-modal bg-white/95 backdrop-blur-md border border-sky-200 w-full sm:max-w-2xl max-h-[92vh] rounded-t-2xl sm:rounded-2xl overflow-hidden flex flex-col">
+          <div className="animate-icy-modal bg-white/95 backdrop-blur-md border border-sky-200 w-full sm:max-w-2xl max-h-[92dvh] rounded-t-2xl sm:rounded-2xl overflow-hidden flex flex-col">
             <div className="px-5 py-4 border-b border-sky-200 bg-sky-50/80 flex items-center justify-between shrink-0">
               <h2 className="text-lg font-bold text-slate-900">
                 {editingExpense
@@ -1361,7 +1366,7 @@ export function ExpensesView({ openNewTrigger = 0 }: ExpensesViewProps) {
       {/* Manage Custom Categories Modal */}
       {showCatModal && (
         <div className="animate-icy-backdrop fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="animate-icy-modal bg-white/95 backdrop-blur-md border border-sky-200 w-full sm:max-w-lg max-h-[88vh] rounded-t-2xl sm:rounded-2xl overflow-hidden flex flex-col">
+          <div className="animate-icy-modal bg-white/95 backdrop-blur-md border border-sky-200 w-full sm:max-w-lg max-h-[90dvh] rounded-t-2xl sm:rounded-2xl overflow-hidden flex flex-col">
             <div className="px-5 py-4 border-b border-sky-200 bg-sky-50/80 flex items-center justify-between">
               <h3 className="text-base font-bold text-slate-900">
                 {tr('Manage Expense Categories', 'খরচের ক্যাটাগরি পরিচালনা')}
