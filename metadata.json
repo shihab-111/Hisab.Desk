@@ -1,0 +1,6 @@
+{
+  "name": "HisabDesk BD",
+  "description": "Multi-business offline-first Firebase app for BD customer orders, order CSV exports, business expenses with due tracking, inventory, partners, and receipt studio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

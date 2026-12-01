@@ -1,0 +1,515 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user account and active business preference",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "activeBusinessId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "BusinessProfile": {
+      "title": "BusinessProfile",
+      "description": "Individual business profile owned by a user",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "defaultStoreName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "usdToBdtRate": {
+          "type": "number"
+        },
+        "nextOrderSerial": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "phone",
+        "address",
+        "defaultStoreName",
+        "category",
+        "usdToBdtRate",
+        "nextOrderSerial",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CustomerOrder": {
+      "title": "CustomerOrder",
+      "description": "Customer profile and sequential courier-ready order record",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "businessId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "serialNumber": {
+          "type": "number"
+        },
+        "orderDate": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 30
+        },
+        "numberOption": {
+          "type": "string",
+          "enum": ["Call / Phone", "WhatsApp", "bKash", "Nagad", "Rocket", "Alternate"]
+        },
+        "district": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "zone": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "area": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "productId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "productName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "productSize": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "itemType": {
+          "type": "string",
+          "enum": ["parcel", "document"]
+        },
+        "weight": {
+          "type": "number"
+        },
+        "storeName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "merchantOrderId": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "quantity": {
+          "type": "number"
+        },
+        "unitPrice": {
+          "type": "number"
+        },
+        "deliveryCharge": {
+          "type": "number"
+        },
+        "totalSpent": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Pending", "Order Received", "Rejected / Not Received", "Not Received Call"]
+        },
+        "pathaoDispatched": {
+          "type": "boolean"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "businessId",
+        "serialNumber",
+        "orderDate",
+        "customerName",
+        "phone",
+        "numberOption",
+        "district",
+        "zone",
+        "area",
+        "address",
+        "productId",
+        "productName",
+        "productSize",
+        "itemType",
+        "weight",
+        "storeName",
+        "merchantOrderId",
+        "quantity",
+        "unitPrice",
+        "deliveryCharge",
+        "totalSpent",
+        "status",
+        "pathaoDispatched",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BusinessExpense": {
+      "title": "BusinessExpense",
+      "description": "Business expense entry with due tracking, category metadata, and receipt photos",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "businessId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "expenseDate": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["BDT", "USD"]
+        },
+        "quantity": {
+          "type": "number"
+        },
+        "unitPrice": {
+          "type": "number"
+        },
+        "totalAmount": {
+          "type": "number"
+        },
+        "totalAmountBdt": {
+          "type": "number"
+        },
+        "paymentStatus": {
+          "type": "string",
+          "enum": ["Paid", "Partial Paid", "Due"]
+        },
+        "paidAmount": {
+          "type": "number"
+        },
+        "dueAmount": {
+          "type": "number"
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["bKash", "Nagad", "Rocket", "Bank Transfer", "Cash", "Card"]
+        },
+        "adAccountId": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "campaignName": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "partnerAgency": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "modelName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "photographerName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "studioName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "receiptImages": {
+          "type": "array",
+          "description": "Up to 10 compressed receipt image data URLs"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "businessId",
+        "title",
+        "description",
+        "category",
+        "expenseDate",
+        "currency",
+        "quantity",
+        "unitPrice",
+        "totalAmount",
+        "totalAmountBdt",
+        "paymentStatus",
+        "paidAmount",
+        "dueAmount",
+        "paymentMethod",
+        "adAccountId",
+        "campaignName",
+        "partnerAgency",
+        "modelName",
+        "photographerName",
+        "studioName",
+        "receiptImages",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ExpenseCategory": {
+      "title": "ExpenseCategory",
+      "description": "Custom expense category with optional photo and default pricing",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "businessId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 120000
+        },
+        "defaultQuantity": {
+          "type": "number"
+        },
+        "defaultUnitPrice": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "businessId",
+        "name",
+        "photoUrl",
+        "defaultQuantity",
+        "defaultUnitPrice",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FundEntry": {
+      "title": "FundEntry",
+      "description": "Business fund deposit or withdrawal entry to track available cash balance",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "businessId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "entryType": {
+          "type": "string",
+          "enum": ["Deposit", "Withdraw"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "amount": {
+          "type": "number"
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["bKash", "Nagad", "Rocket", "Bank Transfer", "Cash", "Card"]
+        },
+        "fundDate": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "businessId",
+        "entryType",
+        "title",
+        "amount",
+        "paymentMethod",
+        "fundDate",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and active business preference"
+    },
+    "/businesses/{businessId}": {
+      "schema": { "$ref": "#/entities/BusinessProfile" },
+      "description": "Individual business profiles owned by authenticated users"
+    },
+    "/businesses/{businessId}/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/CustomerOrder" },
+      "description": "Customer profiles and sequential orders belonging to a business"
+    },
+    "/businesses/{businessId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/BusinessExpense" },
+      "description": "Business expenses with payment/due tracking and receipt images"
+    },
+    "/businesses/{businessId}/expenseCategories/{categoryId}": {
+      "schema": { "$ref": "#/entities/ExpenseCategory" },
+      "description": "Custom expense categories for a business"
+    },
+    "/businesses/{businessId}/funds/{fundId}": {
+      "schema": { "$ref": "#/entities/FundEntry" },
+      "description": "Fund deposits and withdrawals for a business"
+    }
+  }
+}

@@ -1,0 +1,1132 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  CheckSquare,
+  Download,
+  Edit3,
+  Plus,
+  Repeat,
+  Search,
+  Square,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { OrderInput, useAppData } from '../contexts/FirebaseContext';
+import { useLanguage } from '../contexts/LanguageContext';
+import {
+  downloadCsvFile,
+  formatBDT,
+  getDhakaDateString,
+  normalizeBdPhone,
+} from '../lib/utils';
+import {
+  BD_DISTRICTS,
+  CustomerOrder,
+  DELIVERY_CHARGE_PRESETS,
+  NUMBER_OPTIONS,
+  ORDER_STATUSES,
+  OrderStatus,
+  PRODUCT_SIZE_PRESETS,
+} from '../types';
+
+interface CustomersOrdersViewProps {
+  openNewTrigger?: number;
+  onConsumeNewTrigger?: () => void;
+}
+
+type StatusFilter = 'All' | OrderStatus;
+
+export function CustomersOrdersView({
+  openNewTrigger = 0,
+  onConsumeNewTrigger,
+}: CustomersOrdersViewProps) {
+  const {
+    activeBusiness,
+    orders,
+    createOrder,
+    updateOrder,
+    updateOrderStatus,
+    deleteOrder,
+  } = useAppData();
+  const { t, tr } = useLanguage();
+
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('All');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+
+  const [showForm, setShowForm] = useState(false);
+  const [editingOrder, setEditingOrder] = useState<CustomerOrder | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState('');
+
+  const [confirmDeleteOrder, setConfirmDeleteOrder] = useState<CustomerOrder | null>(null);
+
+  const buildEmptyForm = (): OrderInput => ({
+    orderDate: getDhakaDateString(),
+    customerName: '',
+    phone: '+8801',
+    numberOption: 'Call / Phone',
+    district: 'Dhaka',
+    zone: '',
+    area: '',
+    address: '',
+    productId: '',
+    productName: '',
+    productSize: 'Free Size',
+    itemType: 'parcel',
+    weight: 0.5,
+    storeName: activeBusiness?.defaultStoreName || activeBusiness?.name || '',
+    merchantOrderId: '',
+    quantity: 1,
+    unitPrice: 0,
+    deliveryCharge: 70,
+    totalSpent: 70,
+    status: 'Pending',
+    pathaoDispatched: false,
+    notes: '',
+  });
+
+  const [form, setForm] = useState<OrderInput>(buildEmptyForm);
+
+  useEffect(() => {
+    if (openNewTrigger > 0) {
+      setEditingOrder(null);
+      setForm(buildEmptyForm());
+      setFormError('');
+      setShowForm(true);
+      onConsumeNewTrigger?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openNewTrigger]);
+
+  const customerLifetimeMap = useMemo(() => {
+    const map = new Map<string, { orderCount: number; totalSpent: number }>();
+    for (const o of orders) {
+      const key = normalizeBdPhone(o.phone) || o.customerName.trim().toLowerCase();
+      const prev = map.get(key) || { orderCount: 0, totalSpent: 0 };
+      map.set(key, {
+        orderCount: prev.orderCount + 1,
+        totalSpent: prev.totalSpent + (o.totalSpent || 0),
+      });
+    }
+    return map;
+  }, [orders]);
+
+  const summary = useMemo(() => {
+    const uniqueCustomers = customerLifetimeMap.size;
+    const totalOrders = orders.length;
+    const lifetimeValue = orders.reduce((s, o) => s + (o.totalSpent || 0), 0);
+    const counts: Record<StatusFilter, number> = {
+      All: orders.length,
+      'Order Received': 0,
+      Pending: 0,
+      'Not Received Call': 0,
+      'Rejected / Not Received': 0,
+    };
+    for (const o of orders) {
+      if (counts[o.status] !== undefined) {
+        counts[o.status] += 1;
+      }
+    }
+    return { uniqueCustomers, totalOrders, lifetimeValue, counts };
+  }, [orders, customerLifetimeMap]);
+
+  const filteredOrders = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return orders.filter((o) => {
+      if (statusFilter !== 'All' && o.status !== statusFilter) return false;
+      if (!q) return true;
+      return (
+        String(o.serialNumber).includes(q) ||
+        o.customerName.toLowerCase().includes(q) ||
+        o.phone.toLowerCase().includes(q) ||
+        o.productName.toLowerCase().includes(q) ||
+        o.merchantOrderId.toLowerCase().includes(q) ||
+        o.district.toLowerCase().includes(q) ||
+        o.address.toLowerCase().includes(q)
+      );
+    });
+  }, [orders, statusFilter, searchQuery]);
+
+  const computedOrderTotal =
+    Math.max(1, Number(form.quantity) || 1) * Math.max(0, Number(form.unitPrice) || 0) +
+    Math.max(0, Number(form.deliveryCharge) || 0);
+
+  const openNewModal = () => {
+    setEditingOrder(null);
+    setForm(buildEmptyForm());
+    setFormError('');
+    setShowForm(true);
+  };
+
+  const openEditModal = (order: CustomerOrder) => {
+    setEditingOrder(order);
+    setForm({
+      orderDate: order.orderDate,
+      customerName: order.customerName,
+      phone: order.phone,
+      numberOption: order.numberOption,
+      district: order.district,
+      zone: order.zone,
+      area: order.area,
+      address: order.address,
+      productId: order.productId,
+      productName: order.productName,
+      productSize: order.productSize,
+      itemType: order.itemType,
+      weight: order.weight,
+      storeName: order.storeName,
+      merchantOrderId: order.merchantOrderId,
+      quantity: order.quantity,
+      unitPrice: order.unitPrice,
+      deliveryCharge: order.deliveryCharge,
+      totalSpent: order.totalSpent,
+      status: order.status,
+      pathaoDispatched: order.pathaoDispatched,
+      notes: order.notes,
+    });
+    setFormError('');
+    setShowForm(true);
+  };
+
+  const openRepeatModal = (order: CustomerOrder) => {
+    setEditingOrder(null);
+    setForm({
+      orderDate: getDhakaDateString(),
+      customerName: order.customerName,
+      phone: order.phone,
+      numberOption: order.numberOption,
+      district: order.district,
+      zone: order.zone,
+      area: order.area,
+      address: order.address,
+      productId: order.productId,
+      productName: order.productName,
+      productSize: order.productSize,
+      itemType: order.itemType,
+      weight: order.weight,
+      storeName: order.storeName || activeBusiness?.defaultStoreName || '',
+      merchantOrderId: '',
+      quantity: order.quantity,
+      unitPrice: order.unitPrice,
+      deliveryCharge: order.deliveryCharge,
+      totalSpent: order.totalSpent,
+      status: 'Pending',
+      pathaoDispatched: false,
+      notes: '',
+    });
+    setFormError('');
+    setShowForm(true);
+  };
+
+  const validateForm = (): string | null => {
+    if (!form.customerName.trim())
+      return tr('Customer name is required.', 'কাস্টমারের নাম অবশ্যই দিতে হবে।');
+    if (form.phone.trim().length < 5)
+      return tr('Valid BD phone number is required.', 'সঠিক বাংলাদেশি ফোন নম্বর দিন।');
+    if (!form.productName.trim())
+      return tr('Product name is required.', 'পণ্যের নাম অবশ্যই দিতে হবে।');
+    return null;
+  };
+
+  const handleSaveOrder = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (saving) return;
+    const err = validateForm();
+    if (err) {
+      setFormError(err);
+      return;
+    }
+    setSaving(true);
+    setFormError('');
+    try {
+      const normalizedPhone = normalizeBdPhone(form.phone);
+      const payload: OrderInput = {
+        ...form,
+        phone: normalizedPhone,
+        totalSpent: computedOrderTotal,
+        pathaoDispatched: false,
+      };
+
+      if (editingOrder) {
+        await updateOrder(editingOrder.id, payload);
+      } else {
+        await createOrder(payload);
+      }
+      setShowForm(false);
+      setEditingOrder(null);
+    } catch (errSave) {
+      setFormError(errSave instanceof Error ? errSave.message : 'Failed to save order');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const toggleSelectOne = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const allVisibleSelected =
+    filteredOrders.length > 0 && filteredOrders.every((o) => selectedIds.has(o.id));
+
+  const toggleSelectAllVisible = () => {
+    if (allVisibleSelected) {
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        filteredOrders.forEach((o) => next.delete(o.id));
+        return next;
+      });
+    } else {
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        filteredOrders.forEach((o) => next.add(o.id));
+        return next;
+      });
+    }
+  };
+
+  const exportOrdersToCsv = (list: CustomerOrder[], label: string) => {
+    const bizName = (activeBusiness?.name || 'business').replace(/\s+/g, '_');
+    const headers = [
+      'Serial Number',
+      'Customer Name',
+      'Customer & Phone',
+      'Delivery Location',
+      'Product & Qty',
+      'Order Total',
+      'Outcome Status',
+      'Delivery Charge',
+      'Product Name',
+      'Size',
+    ];
+
+    const sorted = [...list].sort((a, b) => a.serialNumber - b.serialNumber);
+    const totalSpentSum = sorted.reduce((s, o) => s + (o.totalSpent || 0), 0);
+    const totalDeliverySum = sorted.reduce((s, o) => s + (o.deliveryCharge || 0), 0);
+
+    const rows: (string | number)[][] = sorted.map((o) => [
+      o.serialNumber,
+      o.customerName,
+      `${o.customerName} (${o.phone})`,
+      [o.district, o.zone, o.area, o.address].filter(Boolean).join(', '),
+      `${o.productName}${o.productSize ? ` (${o.productSize})` : ''} x ${o.quantity}`,
+      o.totalSpent,
+      o.status,
+      o.deliveryCharge,
+      o.productName,
+      o.productSize || '',
+    ]);
+
+    rows.push([
+      'TOTAL',
+      `${sorted.length} Orders`,
+      '',
+      '',
+      '',
+      totalSpentSum,
+      '',
+      totalDeliverySum,
+      '',
+      '',
+    ]);
+
+    downloadCsvFile(
+      `${bizName}_orders_${label}_${getDhakaDateString()}.csv`,
+      headers,
+      rows
+    );
+  };
+
+  const getStatusColor = (status: OrderStatus) => {
+    switch (status) {
+      case 'Order Received':
+        return 'text-emerald-700 bg-emerald-50 border-emerald-200';
+      case 'Rejected / Not Received':
+        return 'text-red-700 bg-red-50 border-red-200';
+      case 'Not Received Call':
+        return 'text-amber-800 bg-amber-50 border-amber-200';
+      default:
+        return 'text-slate-700 bg-slate-100 border-sky-200';
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900">
+            {t('Customers & Orders')}
+          </h1>
+          <p className="text-sm text-slate-600 mt-0.5">
+            {t('Manage BD customer orders, delivery charges, outcomes, and CSV exports')}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={openNewModal}
+          className="icy-shimmer icy-btn-tap inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          <Plus className="w-4 h-4" />
+          {t('Add Order')}
+        </button>
+      </div>
+
+      {/* Top 3 Live Summary Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+        <div className="icy-card-hover animate-icy-enter bg-white/90 backdrop-blur-sm border border-sky-200 rounded-xl p-4">
+          <p className="text-xs font-medium text-slate-500">{t('Saved BD Customers')}</p>
+          <p className="text-2xl font-bold text-slate-900 font-mono-num mt-1">
+            {summary.uniqueCustomers.toLocaleString('en-US')}
+          </p>
+        </div>
+        <div className="icy-card-hover animate-icy-enter bg-white/90 backdrop-blur-sm border border-sky-200 rounded-xl p-4" style={{ animationDelay: '60ms' }}>
+          <p className="text-xs font-medium text-slate-500">{t('Recorded Customer Orders')}</p>
+          <p className="text-2xl font-bold text-slate-900 font-mono-num mt-1">
+            {summary.totalOrders.toLocaleString('en-US')}
+          </p>
+        </div>
+        <div className="icy-card-hover animate-icy-enter bg-white/90 backdrop-blur-sm border border-sky-200 rounded-xl p-4" style={{ animationDelay: '120ms' }}>
+          <p className="text-xs font-medium text-slate-500">{t('Lifetime Customer Value')} (৳)</p>
+          <p className="text-2xl font-bold text-emerald-700 font-mono-num mt-1">
+            {formatBDT(summary.lifetimeValue)}
+          </p>
+        </div>
+      </div>
+
+      {/* Clickable Outcome Category Counters & Filters */}
+      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap">
+        {(
+          [
+            ['All', 'All Orders'],
+            ['Order Received', 'Order Received'],
+            ['Rejected / Not Received', 'Rejected / Not Received'],
+            ['Not Received Call', 'Not Received Call'],
+            ['Pending', 'Pending'],
+          ] as [StatusFilter, string][]
+        ).map(([key, label]) => {
+          const active = statusFilter === key;
+          return (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setStatusFilter(key)}
+              className={`icy-btn-tap min-h-[40px] px-3.5 py-2 rounded-lg text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                active
+                  ? 'bg-sky-700 text-white border-sky-700'
+                  : 'bg-white/90 backdrop-blur-sm text-slate-700 border-sky-200 hover:bg-sky-50/90'
+              }`}
+            >
+              {t(label)} · <span className="font-mono-num">{summary.counts[key]}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Search + Bulk Actions & CSV Export Bar */}
+      <div className="bg-white/90 backdrop-blur-sm border border-sky-200 rounded-xl p-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <div className="relative flex-1">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={t('Search by serial, customer name, phone, district, product...')}
+            className="w-full min-h-[42px] pl-9 pr-3 py-2 border border-slate-300 rounded-lg text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={toggleSelectAllVisible}
+            className="inline-flex items-center gap-1.5 min-h-[42px] px-3 py-2 border border-slate-300 bg-white/90 backdrop-blur-sm hover:bg-sky-50/90 text-slate-700 text-xs font-semibold rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            {allVisibleSelected ? (
+              <CheckSquare className="w-4 h-4 text-emerald-600" />
+            ) : (
+              <Square className="w-4 h-4 text-slate-400" />
+            )}
+            {allVisibleSelected ? t('Deselect All') : t('Select All')}
+          </button>
+
+          <button
+            type="button"
+            disabled={selectedIds.size === 0}
+            onClick={() =>
+              exportOrdersToCsv(
+                orders.filter((o) => selectedIds.has(o.id)),
+                'selected'
+              )
+            }
+            className="inline-flex items-center gap-1.5 min-h-[42px] px-3 py-2 border border-slate-300 bg-white/90 backdrop-blur-sm hover:bg-sky-50/90 disabled:opacity-40 text-slate-800 text-xs font-semibold rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Download className="w-4 h-4" />
+            {t('Export Selected CSV')} ({selectedIds.size})
+          </button>
+
+          <button
+            type="button"
+            disabled={orders.length === 0}
+            onClick={() => exportOrdersToCsv(filteredOrders, 'all')}
+            className="inline-flex items-center gap-1.5 min-h-[42px] px-3 py-2 bg-sky-700 hover:bg-sky-800 disabled:opacity-40 text-white text-xs font-semibold rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Download className="w-4 h-4" />
+            {t('Export All CSV')}
+          </button>
+        </div>
+      </div>
+
+      {/* Empty State */}
+      {filteredOrders.length === 0 ? (
+        <div className="bg-white/90 backdrop-blur-sm border border-sky-200 rounded-xl p-10 text-center space-y-3">
+          <p className="text-base font-semibold text-slate-900">
+            {orders.length === 0
+              ? t('No customer orders found')
+              : tr('No matching orders found', 'কোনো মিল থাকা অর্ডার পাওয়া যায়নি')}
+          </p>
+          <p className="text-sm text-slate-500">
+            {orders.length === 0
+              ? t('Record your first BD customer order to start tracking serial #1, #2, #3...')
+              : tr('Try clearing your search or switching the status filter above.', 'সার্চ পরিষ্কার করুন বা উপরের স্ট্যাটাস ফিল্টার পরিবর্তন করুন।')}
+          </p>
+          {orders.length === 0 && (
+            <button
+              type="button"
+              onClick={openNewModal}
+              className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 bg-emerald-600 text-white text-sm font-semibold rounded-lg cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              {t('Add First Order')}
+            </button>
+          )}
+        </div>
+      ) : (
+        <>
+          {/* Desktop Table (PC) */}
+          <div className="hidden lg:block bg-white/90 backdrop-blur-sm border border-sky-200 rounded-xl overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-sky-200 bg-sky-50/90 text-xs font-semibold text-slate-600">
+                  <th className="py-3 px-3 w-10">
+                    <input
+                      type="checkbox"
+                      checked={allVisibleSelected}
+                      onChange={toggleSelectAllVisible}
+                      aria-label={t('Select All')}
+                      className="w-4 h-4 rounded accent-emerald-600 cursor-pointer"
+                    />
+                  </th>
+                  <th className="py-3 px-3">{tr('Serial # & Date', 'সিরিয়াল ও তারিখ')}</th>
+                  <th className="py-3 px-3">{tr('Customer & Phone', 'কাস্টমার ও ফোন')}</th>
+                  <th className="py-3 px-3">{tr('Delivery Location', 'ডেলিভারি ঠিকানা')}</th>
+                  <th className="py-3 px-3">{tr('Product & Qty', 'পণ্য ও পরিমাণ')}</th>
+                  <th className="py-3 px-3 text-right">{tr('Order Total', 'মোট টাকা')}</th>
+                  <th className="py-3 px-3">{tr('Outcome Status', 'ডেলিভারি স্ট্যাটাস')}</th>
+                  <th className="py-3 px-3 text-right">{tr('Actions', 'অ্যাকশন')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-sm">
+                {filteredOrders.map((order) => {
+                  const custKey =
+                    normalizeBdPhone(order.phone) || order.customerName.trim().toLowerCase();
+                  const custStats = customerLifetimeMap.get(custKey);
+                  return (
+                    <tr key={order.id} className="hover:bg-sky-50/80 transition-colors">
+                      <td className="py-3 px-3 align-top">
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.has(order.id)}
+                          onChange={() => toggleSelectOne(order.id)}
+                          aria-label={`Select order ${order.serialNumber}`}
+                          className="w-4 h-4 mt-1 rounded accent-emerald-600 cursor-pointer"
+                        />
+                      </td>
+                      <td className="py-3 px-3 align-top whitespace-nowrap">
+                        <div className="font-mono-num font-bold text-slate-900">
+                          #{order.serialNumber}
+                        </div>
+                        <div className="font-mono-num text-xs text-slate-500">
+                          {order.orderDate}
+                        </div>
+                        {order.merchantOrderId && (
+                          <div className="text-[11px] text-slate-400 font-mono-num mt-0.5">
+                            {order.merchantOrderId}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3 px-3 align-top">
+                        <div className="font-semibold text-slate-900">{order.customerName}</div>
+                        <div className="text-xs text-slate-600 font-mono-num">
+                          {order.phone} · {order.numberOption}
+                        </div>
+                        {custStats && custStats.orderCount > 1 && (
+                          <div className="text-[11px] text-emerald-700 font-medium mt-0.5 font-mono-num">
+                            {custStats.orderCount} {tr('orders', 'অর্ডার')} · {tr('Lifetime', 'মোট')} {formatBDT(custStats.totalSpent)}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3 px-3 align-top max-w-[220px]">
+                        <div className="text-xs font-medium text-slate-800">
+                          {[order.district, order.zone, order.area].filter(Boolean).join(' / ') || 'BD'}
+                        </div>
+                        <div className="text-xs text-slate-500 line-clamp-2">{order.address}</div>
+                      </td>
+                      <td className="py-3 px-3 align-top">
+                        <div className="font-medium text-slate-900">{order.productName}</div>
+                        <div className="text-xs text-slate-500 font-mono-num">
+                          {order.productSize ? `${order.productSize} · ` : ''}
+                          {tr('Qty', 'সংখ্যা')} {order.quantity} × {formatBDT(order.unitPrice)} + {tr('Del', 'ডেলি')} {formatBDT(order.deliveryCharge)}
+                        </div>
+                      </td>
+                      <td className="py-3 px-3 align-top text-right whitespace-nowrap">
+                        <div className="font-mono-num font-bold text-slate-900">
+                          {formatBDT(order.totalSpent)}
+                        </div>
+                      </td>
+                      <td className="py-3 px-3 align-top">
+                        <select
+                          value={order.status}
+                          onChange={(e) =>
+                            updateOrderStatus(order.id, e.target.value as OrderStatus)
+                          }
+                          aria-label={`Order #${order.serialNumber} status`}
+                          className={`min-h-[36px] px-2.5 py-1 text-xs font-semibold rounded-lg border cursor-pointer focus:outline-none focus:ring-2 focus:ring-sky-500 ${getStatusColor(
+                            order.status
+                          )}`}
+                        >
+                          {ORDER_STATUSES.map((st) => (
+                            <option key={st} value={st}>
+                              {t(st)}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="py-3 px-3 align-top text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => openRepeatModal(order)}
+                            className="min-h-[36px] min-w-[36px] flex items-center justify-center text-blue-700 hover:bg-blue-50 rounded-lg cursor-pointer"
+                            title={tr('Repeat Order (+1)', 'একই কাস্টমারের নতুন অর্ডার (+১)')}
+                          >
+                            <Repeat className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(order)}
+                            className="min-h-[36px] min-w-[36px] flex items-center justify-center text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer"
+                            title={t('Edit')}
+                          >
+                            <Edit3 className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteOrder(order)}
+                            className="min-h-[36px] min-w-[36px] flex items-center justify-center text-red-600 hover:bg-red-50 rounded-lg cursor-pointer"
+                            title={t('Delete')}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Mobile Cards */}
+          <div className="lg:hidden space-y-3">
+            {filteredOrders.map((order) => {
+              const custKey =
+                normalizeBdPhone(order.phone) || order.customerName.trim().toLowerCase();
+              const custStats = customerLifetimeMap.get(custKey);
+              return (
+                <div
+                  key={order.id}
+                  className="icy-card-hover animate-icy-enter bg-white/90 backdrop-blur-sm border border-sky-200 rounded-xl p-4 space-y-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-start gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.has(order.id)}
+                        onChange={() => toggleSelectOne(order.id)}
+                        className="w-5 h-5 mt-0.5 rounded accent-emerald-600"
+                      />
+                      <div>
+                        <div className="flex items-center gap-2 text-xs font-mono-num text-slate-600">
+                          <span className="font-bold text-slate-900 text-sm">
+                            #{order.serialNumber}
+                          </span>
+                          <span>·</span>
+                          <span>{order.orderDate}</span>
+                        </div>
+                        <h3 className="font-bold text-slate-900 text-base mt-0.5">
+                          {order.customerName}
+                        </h3>
+                        <p className="text-xs text-slate-600 font-mono-num">
+                          {order.phone} · {order.numberOption}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="font-mono-num font-bold text-base text-slate-900">
+                        {formatBDT(order.totalSpent)}
+                      </div>
+                      {custStats && custStats.orderCount > 1 && (
+                        <div className="text-[11px] text-emerald-700 font-mono-num">
+                          {custStats.orderCount} {tr('orders', 'অর্ডার')}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="text-xs text-slate-600 space-y-1 bg-sky-50/80 border border-sky-100 rounded-lg p-2.5">
+                    <p className="font-semibold text-slate-800">
+                      {order.productName} {order.productSize ? `(${order.productSize})` : ''} × {order.quantity}
+                    </p>
+                    <p className="font-mono-num">
+                      {tr('Price', 'দাম')} {formatBDT(order.unitPrice)} · {tr('Delivery', 'ডেলিভারি')} {formatBDT(order.deliveryCharge)}
+                    </p>
+                    <p className="text-slate-500">
+                      {[order.district, order.zone, order.area].filter(Boolean).join(', ')} — {order.address}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <select
+                      value={order.status}
+                      onChange={(e) =>
+                        updateOrderStatus(order.id, e.target.value as OrderStatus)
+                      }
+                      className={`min-h-[42px] px-3 py-1.5 text-sm sm:text-xs font-semibold rounded-lg border flex-1 ${getStatusColor(
+                        order.status
+                      )}`}
+                    >
+                      {ORDER_STATUSES.map((st) => (
+                        <option key={st} value={st}>
+                          {t(st)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => openRepeatModal(order)}
+                      className="min-h-[42px] px-2 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg flex items-center justify-center gap-1 cursor-pointer"
+                    >
+                      <Repeat className="w-3.5 h-3.5" />
+                      {tr('Repeat', 'পুনরায়')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(order)}
+                      className="min-h-[42px] px-2 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-sky-200 hover:bg-sky-50 rounded-lg flex items-center justify-center gap-1 cursor-pointer"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                      {t('Edit')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteOrder(order)}
+                      className="min-h-[42px] px-2 py-1.5 text-xs font-semibold text-red-600 bg-red-50/70 border border-red-200 rounded-lg flex items-center justify-center gap-1 cursor-pointer"
+                      aria-label={t('Delete')}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      {t('Delete')}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+
+      {/* Add / Edit Customer Order Modal */}
+      {showForm && (
+        <div className="animate-icy-backdrop fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="animate-icy-modal bg-white/95 backdrop-blur-md border border-sky-200 w-full sm:max-w-2xl max-h-[92vh] rounded-t-2xl sm:rounded-2xl overflow-hidden flex flex-col">
+            <div className="px-5 py-4 border-b border-sky-200 bg-sky-50/80 flex items-center justify-between shrink-0">
+              <h2 className="text-lg font-bold text-slate-900">
+                {editingOrder
+                  ? `${tr('Edit Order', 'অর্ডার এডিট')} #${editingOrder.serialNumber}`
+                  : tr('New Customer Order', 'নতুন কাস্টমার অর্ডার')}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowForm(false)}
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto space-y-5 flex-1">
+              {formError && (
+                <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
+                  {formError}
+                </div>
+              )}
+
+              {/* Section: Contact & Location */}
+              <div className="space-y-3">
+                <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+                  {tr('1. Contact & Delivery Location', '১. যোগাযোগ ও ডেলিভারি ঠিকানা')}
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      {tr('Order Date *', 'অর্ডারের তারিখ *')}
+                    </label>
+                    <input
+                      type="date"
+                      value={form.orderDate}
+                      onChange={(e) => setForm({ ...form, orderDate: e.target.value })}
+                      className="w-full min-h-[44px] px-3 py-2 border border-slate-300 rounded-lg text-base sm:text-sm font-mono-num"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      {tr('Customer Name *', 'কাস্টমারের নাম *')}
+                    </label>
+                    <input
+                      type="text"
+                      value={form.customerName}
+                      onChange={(e) => setForm({ ...form, customerName: e.target.value })}
+                      placeholder={tr('Full name', 'পূর্ণ নাম')}
+                      className="w-full min-h-[44px] px-3 py-2 border border-slate-300 rounded-lg text-base sm:text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      {tr('BD Phone (+8801XXXXXXXXX) *', 'মোবাইল নম্বর (+8801XXXXXXXXX) *')}
+                    </label>
+                    <input
+                      type="tel"
+                      value={form.phone}
+                      onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                      placeholder="+88017XXXXXXXX"
+                      className="w-full min-h-[44px] px-3 py-2 border border-slate-300 rounded-lg text-base sm:text-sm font-mono-num"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      {tr('Number Option', 'নম্বরের মাধ্যম')}
+                    </label>
+                    <select
+                      value={form.numberOption}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          numberOption: e.target.value as CustomerOrder['numberOption'],
+                        })
+                      }
+                      className="w-full min-h-[44px] px-3 py-2 border border-slate-300 rounded-lg text-base sm:text-sm bg-white"
+                    >
+                      {NUMBER_OPTIONS.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      {tr('District', 'জেলা')}
+                    </label>
+                    <input
+                      type="text"
+                      list="bd-districts-list"
+                      value={form.district}
+                      onChange={(e) => setForm({ ...form, district: e.target.value })}
+                      placeholder="Dhaka"
+                      className="w-full min-h-[44px] px-3 py-2 border border-slate-300 rounded-lg text-base sm:text-sm"
+                    />
+                    <datalist id="bd-districts-list">
+                      {BD_DISTRICTS.map((d) => (
+                        <option key={d} value={d} />
+                      ))}
+                    </datalist>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      {tr('Zone', 'জোন')}
+                    </label>
+                    <input
+                      type="text"
+                      value={form.zone}
+                      onChange={(e) => setForm({ ...form, zone: e.target.value })}
+                      placeholder={tr('e.g., Mirpur', 'যেমন: মিরপুর')}
+                      className="w-full min-h-[44px] px-3 py-2 border border-slate-300 rounded-lg text-base sm:text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      {tr('Area', 'এলাকা')}
+                    </label>
+                    <input
+                      type="text"
+                      value={form.area}
+                      onChange={(e) => setForm({ ...form, area: e.target.value })}
+                      placeholder={tr('e.g., Mirpur 10', 'যেমন: মিরপুর ১০')}
+                      className="w-full min-h-[44px] px-3 py-2 border border-slate-300 rounded-lg text-base sm:text-sm"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    {tr('Full Delivery Address', 'সম্পূর্ণ ডেলিভারি ঠিকানা')}
+                  </label>
+                  <input
+                    type="text"
+                    value={form.address}
+                    onChange={(e) => setForm({ ...form, address: e.target.value })}
+                    placeholder={tr('House, Road, Block, Landmark...', 'বাসা, রোড, ব্লক, এলাকা...')}
+                    className="w-full min-h-[44px] px-3 py-2 border border-slate-300 rounded-lg text-base sm:text-sm"
+                  />
+                </div>
+              </div>
+
+              {/* Section: Product & Pricing */}
+              <div className="space-y-3 pt-4 border-t border-sky-200">
+                <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+                  {tr('2. Product & Pricing', '২. পণ্য ও মূল্য')}
+                </h3>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      {tr('Product Name *', 'পণ্যের নাম *')}
+                    </label>
+                    <input
+                      type="text"
+                      value={form.productName}
+                      onChange={(e) => setForm({ ...form, productName: e.target.value })}
+                      placeholder={tr('Product title', 'পণ্যের নাম লিখুন')}
+                      className="w-full min-h-[44px] px-3 py-2 border border-slate-300 rounded-lg text-base sm:text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      {tr('Product Size', 'পণ্যের সাইজ')}
+                    </label>
+                    <input
+                      type="text"
+                      value={form.productSize}
+                      onChange={(e) => setForm({ ...form, productSize: e.target.value })}
+                      placeholder={tr('Size (e.g., M, L, 42)', 'সাইজ (যেমন: M, L, 42)')}
+                      className="w-full min-h-[44px] px-3 py-2 border border-slate-300 rounded-lg text-base sm:text-sm"
+                    />
+                    <div className="flex flex-wrap gap-1.5 mt-1.5">
+                      {PRODUCT_SIZE_PRESETS.map((sz) => (
+                        <button
+                          key={sz}
+                          type="button"
+                          onClick={() => setForm({ ...form, productSize: sz })}
+                          className={`px-2.5 py-1 text-xs font-medium rounded border cursor-pointer ${
+                            form.productSize === sz
+                              ? 'bg-sky-700 text-white border-sky-700'
+                              : 'bg-white text-slate-700 border-sky-200 hover:bg-sky-50'
+                          }`}
+                        >
+                          {sz}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      {tr('Quantity', 'পরিমাণ')}
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={form.quantity}
+                      onChange={(e) =>
+                        setForm({ ...form, quantity: Math.max(1, Number(e.target.value) || 1) })
+                      }
+                      className="w-full min-h-[44px] px-3 py-2 border border-slate-300 rounded-lg text-base sm:text-sm font-mono-num"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      {tr('Tk per Product (৳)', 'প্রতি পণ্যের দাম (৳)')}
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={form.unitPrice}
+                      onChange={(e) =>
+                        setForm({ ...form, unitPrice: Math.max(0, Number(e.target.value) || 0) })
+                      }
+                      className="w-full min-h-[44px] px-3 py-2 border border-slate-300 rounded-lg text-base sm:text-sm font-mono-num"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      {tr('Delivery Charge (৳)', 'ডেলিভারি চার্জ (৳)')}
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={form.deliveryCharge}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          deliveryCharge: Math.max(0, Number(e.target.value) || 0),
+                        })
+                      }
+                      className="w-full min-h-[44px] px-3 py-2 border border-slate-300 rounded-lg text-base sm:text-sm font-mono-num"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <span className="text-xs text-slate-500 mr-2">
+                    {tr('Quick Delivery Presets:', 'দ্রুত ডেলিভারি চার্জ:')}
+                  </span>
+                  <div className="inline-flex flex-wrap gap-1.5 mt-1">
+                    {DELIVERY_CHARGE_PRESETS.map((amt) => (
+                      <button
+                        key={amt}
+                        type="button"
+                        onClick={() => setForm({ ...form, deliveryCharge: amt })}
+                        className={`px-2.5 py-1 text-xs font-mono-num font-semibold rounded border cursor-pointer ${
+                          form.deliveryCharge === amt
+                            ? 'bg-emerald-600 text-white border-emerald-600'
+                            : 'bg-white text-slate-700 border-sky-200 hover:bg-sky-50'
+                        }`}
+                      >
+                        ৳{amt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center pt-2">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      {tr('Outcome Status', 'ডেলিভারি স্ট্যাটাস')}
+                    </label>
+                    <select
+                      value={form.status}
+                      onChange={(e) =>
+                        setForm({ ...form, status: e.target.value as OrderStatus })
+                      }
+                      className="w-full min-h-[44px] px-3 py-2 border border-slate-300 rounded-lg text-base sm:text-sm bg-white"
+                    >
+                      {ORDER_STATUSES.map((st) => (
+                        <option key={st} value={st}>
+                          {t(st)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 flex items-center justify-between">
+                    <span className="text-xs font-semibold text-emerald-900">
+                      {tr('Order Total (Qty × Price + Del)', 'মোট বিল (সংখ্যা × দাম + ডেলিভারি)')}
+                    </span>
+                    <span className="text-lg font-bold font-mono-num text-emerald-700">
+                      {formatBDT(computedOrderTotal)}
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    {tr('Notes (Optional)', 'নোট (ঐচ্ছিক)')}
+                  </label>
+                  <input
+                    type="text"
+                    value={form.notes}
+                    onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                    placeholder={tr('Courier note or special request', 'কুরিয়ার নোট বা বিশেষ নির্দেশনা')}
+                    className="w-full min-h-[44px] px-3 py-2 border border-slate-300 rounded-lg text-base sm:text-sm"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="px-5 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] sm:pb-3.5 border-t border-sky-200 bg-sky-50/90 flex flex-wrap items-center justify-end gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowForm(false)}
+                className="min-h-[44px] px-4 py-2 border border-sky-200 bg-white hover:bg-sky-50 text-slate-700 text-sm font-medium rounded-lg cursor-pointer"
+              >
+                {t('Cancel')}
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => handleSaveOrder()}
+                className="min-h-[44px] px-5 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-sm font-semibold rounded-lg cursor-pointer"
+              >
+                {saving
+                  ? t('Saving...')
+                  : editingOrder
+                  ? tr('Update Order', 'অর্ডার আপডেট করুন')
+                  : t('Save Order')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {confirmDeleteOrder && (
+        <div className="animate-icy-backdrop fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="animate-icy-modal bg-white/95 backdrop-blur-md border border-sky-200 max-w-sm w-full rounded-2xl p-5 space-y-4">
+            <h3 className="text-base font-bold text-slate-900">
+              {tr(
+                `Delete Order #${confirmDeleteOrder.serialNumber}?`,
+                `অর্ডার #${confirmDeleteOrder.serialNumber} মুছে ফেলবেন?`
+              )}
+            </h3>
+            <p className="text-sm text-slate-600">
+              {tr(
+                `This will permanently remove ${confirmDeleteOrder.customerName}'s order (${formatBDT(confirmDeleteOrder.totalSpent)}).`,
+                `${confirmDeleteOrder.customerName}-এর অর্ডার (${formatBDT(confirmDeleteOrder.totalSpent)}) স্থায়ীভাবে মুছে যাবে।`
+              )}
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteOrder(null)}
+                className="min-h-[42px] px-4 py-2 border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 cursor-pointer"
+              >
+                {t('Cancel')}
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await deleteOrder(confirmDeleteOrder.id);
+                  setConfirmDeleteOrder(null);
+                }}
+                className="min-h-[42px] px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-semibold cursor-pointer"
+              >
+                {t('Confirm Delete')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
